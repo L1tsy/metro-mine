@@ -559,9 +559,10 @@ def telegram_bot_loop():
         print(f"[TG] setMyCommands err: {e}", flush=True)
 
     print("[TG] Interactive bot listener started.", flush=True)
+    last_wl_check = 0
     while True:
         try:
-            res = tg_call("getUpdates", {"offset": tg_update_offset, "timeout": 10})
+            res = tg_call("getUpdates", {"offset": tg_update_offset, "timeout": 3})
             for upd in res.get("result", []):
                 tg_update_offset = upd["update_id"] + 1
                 if "message" in upd:
@@ -586,13 +587,20 @@ def telegram_bot_loop():
                             "message_id": cb["message"]["message_id"],
                             "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
                         })
+                        if new_status == "approved":
+                            sync_whitelist_background()
+            # Fast 3-second poll for new website whitelist requests!
+            now = time.time()
+            if now - last_wl_check >= 3:
+                last_wl_check = now
+                sync_whitelist_background()
         except Exception as e:
             print(f"[TG] poll err: {e}", flush=True)
             time.sleep(3)
 
 
 def sync_whitelist_background():
-    # 1. Sync approved requests to MC server via RCON
+    # 1. Sync approved requests to MC server via RCON and report exact result to admins!
     if RCON_PASSWORD:
         try:
             res = agent_call({"action": "list_whitelist", "status": "approved", "unsynced_only": True})
@@ -602,6 +610,14 @@ def sync_whitelist_background():
                     resp = run_rcon(f"whitelist add {nick}")
                     print(f"[RCON] whitelist add {nick} -> {resp}", flush=True)
                     agent_call({"action": "update_whitelist", "id": row["id"], "patch": {"synced_to_server": True}})
+                    if TG_BOT_TOKEN and TG_ADMIN_CHAT_IDS:
+                        ok_icon = "⚠️" if "does not exist" in resp.lower() else "✅"
+                        hint = "\n<i>(На сервере включён online-mode=true — принимаются только лицензионные ники Mojang!)</i>" if "does not exist" in resp.lower() else ""
+                        for cid in TG_ADMIN_CHAT_IDS:
+                            try:
+                                send_msg(cid, f"{ok_icon} <b>RCON:</b> <code>whitelist add {esc_html(nick)}</code>\nОтвет сервера: <code>{esc_html(resp or 'OK')}</code>{hint}")
+                            except Exception:
+                                pass
                 except Exception as e:
                     print(f"[RCON] failed for {nick}: {e}", flush=True)
         except Exception as e:

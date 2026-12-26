@@ -67,7 +67,8 @@ function ensureVisibleMapLoaded() {
   }
   if (activeWorldMode === 'iso' && bm && bm !== loadedBmUrl) {
     loadedBmUrl = bm;
-    $('bluemap-iframe').src = bm;
+    const busted = bm + (bm.includes('?') ? '&' : '?') + 'v=6';
+    $('bluemap-iframe').src = busted;
   }
   if (activeWorldMode === 'live' && sq) $('squaremap-open-ext').href = sq;
   if (activeWorldMode === 'iso' && bm) $('squaremap-open-ext').href = bm;
