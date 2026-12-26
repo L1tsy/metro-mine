@@ -214,7 +214,7 @@ export class ChunksMapRenderer {
         ctx.stroke();
       }
 
-      ctx.font = '600 11px Inter, sans-serif';
+      ctx.font = "600 11px 'Golos Text', sans-serif";
       for (const st of this.metroData.stations || []) {
         const p = this.worldToScreen(st.x, st.z);
         if (p.x < -50 || p.x > this.width + 50 || p.y < -50 || p.y > this.height + 50) continue;

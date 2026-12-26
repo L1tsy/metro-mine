@@ -619,7 +619,7 @@ export class MetroMapRenderer {
           num.setAttribute('x', bx.toFixed(1));
           num.setAttribute('y', (by + 4).toFixed(1));
           num.setAttribute('text-anchor', 'middle');
-          num.setAttribute('font-family', this.eraStyle === '2015' ? "'PT Sans', sans-serif" : "'Inter', sans-serif");
+          num.setAttribute('font-family', this.eraStyle === '2015' ? "'PT Sans', sans-serif" : "'Golos Text', 'PT Sans', sans-serif");
           num.setAttribute('font-size', this.eraStyle === '2003' ? '14' : '11.5');
           num.setAttribute('font-weight', '700');
           num.setAttribute('fill', this.eraStyle === '2003' ? (route.color || '#E42313') : '#ffffff');
@@ -824,7 +824,7 @@ export class MetroMapRenderer {
       txt.setAttribute('x', lx.toFixed(1));
       txt.setAttribute('y', ly.toFixed(1));
       txt.setAttribute('text-anchor', dv.anchor);
-      txt.setAttribute('font-family', this.eraStyle === '2015' ? "'PT Sans', sans-serif" : "'Inter', sans-serif");
+      txt.setAttribute('font-family', this.eraStyle === '2015' ? "'PT Sans', sans-serif" : "'Golos Text', 'PT Sans', sans-serif");
       txt.setAttribute('font-size', this.eraStyle === '2015' ? (isTransfer ? '14.5' : '13.5') : (this.eraStyle === '2003' ? (isTransfer ? '11.5' : '10.5') : (isTransfer ? '13' : '12')));
       txt.setAttribute('font-weight', this.eraStyle === '2015' ? (isTransfer ? '700' : '400') : (this.eraStyle === '2003' ? '800' : '600'));
       txt.setAttribute('opacity', String(op));
