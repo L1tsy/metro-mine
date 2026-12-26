@@ -11,29 +11,46 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14m-7-8v8m-4 4h.3m7.4 0h.3M9 18l-3 3m9-3 3 3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="m14 7 4-4m0 8 4-4M2 22l6-6m1-8 7 7-2 2a5 5 0 0 1-7-7zM7 6l11 11"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m-1-11 2.5 2.5L22 8"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2.2 8"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 20V4m-4 4 4-4 4 4m4-4v16m-4-4 4 4 4-4"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M9 6h8a3 3 0 0 1 0 6H7a3 3 0 1 0 0 6h8"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14a8 3 0 0 0 16 0V5M4 12a8 3 0 0 0 16 0"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v3q0 2 2 2h14q2 0 2-2v-3"/></symbol>
+  </svg>
+
   <!-- Top Transit Header -->
   <header class="topbar">
     <div class="topbar-left">
-      <div class="brand" id="brand-home">
-        <img src="./logo.png" class="metro-m-img" alt="Metro Mine" width="36" height="36" />
-        <div class="brand-text">
+      <button class="brand" id="brand-home" aria-label="Metro Mine — к схеме метро">
+        <img src="./logo.png" class="metro-m-img" alt="" width="44" height="44" />
+        <span class="brand-text">
           <span class="brand-title">Metro Mine</span>
           <span class="brand-sub">Fabric 1.20.1 · MTR 4</span>
-        </div>
-      </div>
+        </span>
+      </button>
 
-      <nav class="nav-tabs" role="tablist">
-        <button class="nav-tab active" data-tab="metro" role="tab" aria-selected="true">
-          <span class="tab-dot"></span>Схема метро
+      <nav class="nav-tabs" role="tablist" aria-label="Разделы портала">
+        <button class="nav-tab active" data-tab="metro" id="nav-metro" aria-controls="tab-metro" role="tab" aria-selected="true">
+          <svg class="icon" aria-hidden="true"><use href="#i-train"/></svg>Схема метро
         </button>
-        <button class="nav-tab" data-tab="chunks" role="tab" aria-selected="false">
-          Карта чанков
+        <button class="nav-tab" data-tab="chunks" id="nav-chunks" aria-controls="tab-chunks" role="tab" aria-selected="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Карта чанков
         </button>
-        <button class="nav-tab" data-tab="connect" role="tab" aria-selected="false">
-          Подключение
+        <button class="nav-tab" data-tab="connect" id="nav-connect" aria-controls="tab-connect" role="tab" aria-selected="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>Подключение
         </button>
-        <button class="nav-tab" data-tab="whitelist" role="tab" aria-selected="false">
-          Вайтлист
+        <button class="nav-tab" data-tab="whitelist" id="nav-whitelist" aria-controls="tab-whitelist" role="tab" aria-selected="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Вайтлист
         </button>
       </nav>
     </div>
@@ -55,7 +72,7 @@
         </svg>
       </button>
 
-      <button class="icon-btn admin-trigger" id="open-admin-btn" title="Админ-панель">
+      <button class="icon-btn admin-trigger" id="open-admin-btn" aria-label="Админ-панель" aria-haspopup="dialog" title="Админ-панель">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
           <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
@@ -66,47 +83,49 @@
 
   <main class="main-container">
     <!-- TAB 1: METRO MAP (MOSCOW 2015 STYLE) -->
-    <section class="tab-panel active" id="tab-metro">
+    <section class="tab-panel active" id="tab-metro" role="tabpanel" aria-labelledby="nav-metro">
       <div class="map-layout">
         <!-- Floating Route Planner & Legend Sidebar -->
         <aside class="map-sidebar" id="metro-sidebar">
-          <div class="sidebar-card">
-            <div class="card-header-row">
-              <h2>Маршрут</h2>
-              <span class="sync-badge" id="mtr-sync-badge">Демо-схема</span>
-            </div>
-
-            <div class="route-inputs">
-              <div class="input-with-dot">
-                <span class="route-pin pin-a">A</span>
-                <select id="route-from" aria-label="Станция отправления">
-                  <option value="">Откуда…</option>
-                </select>
+          <div class="sidebar-card planner-card">
+            <img class="train-banner" src="metro-train.webp" alt="" width="2172" height="724" />
+            <div class="planner-body">
+              <div class="card-header-row">
+                <h2>Маршрут</h2>
+                <button class="link-btn" id="route-clear-btn"><svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>Сбросить</button>
               </div>
-              <button class="swap-btn" id="route-swap" title="Поменять местами" aria-label="Поменять местами">⇅</button>
-              <div class="input-with-dot">
-                <span class="route-pin pin-b">B</span>
-                <select id="route-to" aria-label="Станция назначения">
-                  <option value="">Куда…</option>
-                </select>
+
+              <div class="route-inputs">
+                <label class="input-with-dot">
+                  <span class="route-pin pin-a">A</span>
+                  <select id="route-from" aria-label="Станция отправления">
+                    <option value="">Откуда…</option>
+                  </select>
+                  <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
+                </label>
+                <button class="swap-btn" id="route-swap" title="Поменять местами" aria-label="Поменять местами"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg></button>
+                <label class="input-with-dot">
+                  <span class="route-pin pin-b">B</span>
+                  <select id="route-to" aria-label="Станция назначения">
+                    <option value="">Куда…</option>
+                  </select>
+                  <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
+                </label>
               </div>
-            </div>
 
-            <div class="route-actions">
-              <button class="btn btn-primary" id="route-find-btn">Построить маршрут</button>
-              <button class="btn btn-ghost" id="route-clear-btn">Сбросить</button>
+              <button class="btn btn-primary" id="route-find-btn"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg>Построить маршрут</button>
+              <div class="route-result hidden" id="route-result" role="status"></div>
             </div>
-
-            <div class="route-result hidden" id="route-result"></div>
           </div>
 
           <div class="sidebar-card lines-card">
             <div class="card-header-row">
               <h2>Линии метро</h2>
-              <button class="link-btn" id="lines-show-all">Все</button>
+              <button class="link-btn" id="lines-show-all">Показать все</button>
             </div>
             <div class="lines-list" id="lines-list"></div>
           </div>
+          <div class="sync-badge" title="Источник данных схемы"><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg><span id="mtr-sync-badge">Демо-схема</span></div>
         </aside>
 
         <!-- Interactive SVG Metro Map Canvas -->
@@ -118,18 +137,18 @@
             <button class="era-btn" data-era="2020">2020 Модерн</button>
           </div>
 
-          <svg id="metro-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+          <svg id="metro-svg" aria-label="Интерактивная схема метро" xmlns="http://www.w3.org/2000/svg"></svg>
 
           <!-- Zoom & Reset Controls -->
           <div class="map-controls">
-            <button class="map-ctrl-btn" id="metro-zoom-in" title="Приблизить">+</button>
-            <button class="map-ctrl-btn" id="metro-zoom-out" title="Отдалить">−</button>
-            <button class="map-ctrl-btn" id="metro-zoom-fit" title="Вписать схему">⌖</button>
+            <button class="map-ctrl-btn" id="metro-zoom-in" title="Приблизить" aria-label="Приблизить"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button class="map-ctrl-btn" id="metro-zoom-out" title="Отдалить" aria-label="Отдалить"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+            <button class="map-ctrl-btn" id="metro-zoom-fit" title="Вписать схему" aria-label="Вписать схему"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
           </div>
 
           <!-- Station Info Popover -->
           <div class="station-popover hidden" id="station-popover">
-            <button class="popover-close" id="popover-close">×</button>
+            <button class="popover-close" id="popover-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
             <div class="popover-title" id="popover-title"></div>
             <div class="popover-lines" id="popover-lines"></div>
             <div class="popover-coords" id="popover-coords"></div>
@@ -143,7 +162,7 @@
     </section>
 
     <!-- TAB 2: REAL MINECRAFT WORLD MAP (SQUAREMAP) + OFFLINE CHUNKS -->
-    <section class="tab-panel" id="tab-chunks">
+    <section class="tab-panel" id="tab-chunks" role="tabpanel" aria-labelledby="nav-chunks">
       <div class="chunks-layout">
         <div class="chunks-toolbar">
           <div class="chunks-stats">
@@ -189,16 +208,16 @@
         <div class="chunks-viewport hidden" id="chunks-viewport">
           <canvas id="chunks-canvas"></canvas>
           <div class="map-controls">
-            <button class="map-ctrl-btn" id="chunks-zoom-in">+</button>
-            <button class="map-ctrl-btn" id="chunks-zoom-out">−</button>
-            <button class="map-ctrl-btn" id="chunks-zoom-fit">⌖</button>
+            <button class="map-ctrl-btn" id="chunks-zoom-in" title="Приблизить" aria-label="Приблизить"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button class="map-ctrl-btn" id="chunks-zoom-out" title="Отдалить" aria-label="Отдалить"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+            <button class="map-ctrl-btn" id="chunks-zoom-fit" title="Вписать карту" aria-label="Вписать карту"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
           </div>
         </div>
       </div>
     </section>
 
     <!-- TAB 3: CONNECT & MODS GUIDE -->
-    <section class="tab-panel" id="tab-connect">
+    <section class="tab-panel" id="tab-connect" role="tabpanel" aria-labelledby="nav-connect">
       <div class="page-wrap">
         <div class="hero-banner">
           <div>
@@ -225,7 +244,7 @@
             <h3>Установи сборку модов</h3>
             <p>Нужен <strong>Minecraft 1.20.1</strong> с загрузчиком <strong>Fabric</strong>. Скачай архив модов и ресурспаки поездов (MTR 4 + Russian Metro Addon).</p>
             <div class="download-buttons">
-              <a class="btn btn-primary" id="mods-download-link" href="https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G" target="_blank" rel="noopener">Скачать сборку (Google Диск)</a>
+              <a class="btn btn-primary" id="mods-download-link" href="https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Скачать сборку (Google Диск)</a>
               <a class="btn btn-secondary" id="rp-download-link" href="https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G" target="_blank" rel="noopener">Ресурспаки и инструкция</a>
             </div>
             <p class="card-hint" id="downloads-hint"></p>
@@ -258,31 +277,33 @@
     </section>
 
     <!-- TAB 4: WHITELIST FORM -->
-    <section class="tab-panel" id="tab-whitelist">
+    <section class="tab-panel" id="tab-whitelist" role="tabpanel" aria-labelledby="nav-whitelist">
       <div class="page-wrap narrow">
         <div class="info-card form-card">
+          <img class="train-banner" src="metro-train.webp" alt="" width="2172" height="724" />
           <div class="hero-tag">Регистрация на сервере</div>
           <h2>Заявка в вайтлист</h2>
-          <p class="hero-desc">Укажи свой точный ник в Minecraft (латиница, цифры и <code>_</code>). После проверки админ добавит тебя в вайтлист.</p>
+          <p class="hero-desc">Введи ник точно как в Minecraft. После проверки администратор добавит тебя в вайтлист.</p>
 
           <form id="whitelist-form" class="wl-form">
             <div class="form-group">
               <label for="wl-username">Ник в Minecraft *</label>
-              <input type="text" id="wl-username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" placeholder="Например: Litsy_MC" autocomplete="off" />
+              <input type="text" id="wl-username" aria-describedby="wl-format" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" placeholder="Например, Litsy_MC" autocomplete="off" />
+              <small id="wl-format">От 3 до 32 символов. Латинские буквы, цифры и знак _</small>
             </div>
 
             <div class="form-group">
-              <label for="wl-contact">Telegram или Discord (необязательно)</label>
+              <label for="wl-contact">Telegram или Discord <span>необязательно</span></label>
               <input type="text" id="wl-contact" maxlength="100" placeholder="@username" autocomplete="off" />
             </div>
 
             <div class="form-group">
-              <label for="wl-note">Комментарий / от кого пришёл (необязательно)</label>
+              <label for="wl-note">Комментарий <span>необязательно</span></label>
               <textarea id="wl-note" rows="3" maxlength="300" placeholder="Кто позвал или что хочешь построить…"></textarea>
             </div>
 
             <button type="submit" class="btn btn-primary btn-lg" id="wl-submit-btn">Отправить заявку</button>
-            <div class="form-feedback hidden" id="wl-feedback"></div>
+            <div class="form-feedback hidden" id="wl-feedback" role="status"></div>
           </form>
         </div>
       </div>
@@ -290,11 +311,11 @@
   </main>
 
   <!-- ADMIN MODAL (SUPABASE AUTH) -->
-  <div class="modal-backdrop hidden" id="admin-modal">
+  <div class="modal-backdrop hidden" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title">
     <div class="modal-box">
       <div class="modal-header">
-        <h2>Админ-панель Metro Mine</h2>
-        <button class="popover-close" id="admin-close-btn">×</button>
+        <h2 id="admin-title">Админ-панель Metro Mine</h2>
+        <button class="popover-close" id="admin-close-btn" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
 
       <!-- Login View -->
@@ -310,7 +331,7 @@
             <input type="password" id="admin-password" required placeholder="••••••••" />
           </div>
           <button type="submit" class="btn btn-primary">Войти</button>
-          <div class="form-feedback hidden" id="admin-login-error"></div>
+          <div class="form-feedback hidden" id="admin-login-error" role="alert"></div>
         </form>
       </div>
 
@@ -350,7 +371,7 @@
             </div>
           </div>
           <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки</button>
-          <span class="inline-status" id="cfg-save-status"></span>
+          <span class="inline-status" id="cfg-save-status" role="status"></span>
         </form>
       </div>
     </div>

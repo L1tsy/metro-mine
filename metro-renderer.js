@@ -201,7 +201,11 @@ export class MetroMapRenderer {
     this.callbacks = callbacks;
 
     this.data = DEMO_METRO_DATA;
-    this.eraStyle = localStorage.getItem('metro-mine-era') || '2015';
+    const savedEra = localStorage.getItem('metro-mine-era');
+    this.eraStyle = Object.hasOwn(ERA_LAYOUTS, savedEra) ? savedEra : '2015';
+    if (savedEra !== null && savedEra !== this.eraStyle) {
+      localStorage.removeItem('metro-mine-era');
+    }
     this.stationMap = new Map();
     this.hubGroups = [];
     this.hubOfStation = new Map();
@@ -210,13 +214,12 @@ export class MetroMapRenderer {
 
     this.view = { x: 0, y: 0, scale: 1 };
     this.bounds = { minX: -620, maxX: 540, minY: -620, maxY: 420 };
-    this.dragging = false;
-    this.dragStart = { x: 0, y: 0 };
 
     this._initPanZoom();
   }
 
   setEraStyle(era) {
+    if (!Object.hasOwn(ERA_LAYOUTS, era)) return;
     this.eraStyle = era;
     localStorage.setItem('metro-mine-era', era);
     this._prepareGeometry();
@@ -856,21 +859,35 @@ export class MetroMapRenderer {
       this.zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
     }, { passive: false });
 
+    let drag = null;
     this.viewport.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.map-controls, .station-popover, .era-2003-banner, .era-2003-footer, .era-switcher')) return;
-      this.dragging = true;
-      this.dragStart = { x: e.clientX - this.view.x, y: e.clientY - this.view.y };
-      this.viewport.setPointerCapture(e.pointerId);
+      const station = e.target.closest('.metro-label, .metro-station-hit');
+      drag = {
+        pointerId: e.pointerId, x: e.clientX, y: e.clientY,
+        viewX: this.view.x, viewY: this.view.y, onStation: Boolean(station)
+      };
+      // Keep clicks on the station until the pointer moves far enough to pan.
+      (station || this.viewport).setPointerCapture(e.pointerId);
     });
 
     this.viewport.addEventListener('pointermove', (e) => {
-      if (!this.dragging) return;
-      this.view.x = e.clientX - this.dragStart.x;
-      this.view.y = e.clientY - this.dragStart.y;
+      if (drag?.pointerId !== e.pointerId) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (drag.onStation) {
+        if (Math.hypot(dx, dy) < 5) return;
+        this.viewport.setPointerCapture(e.pointerId);
+        drag.onStation = false;
+      }
+      this.view.x = drag.viewX + dx;
+      this.view.y = drag.viewY + dy;
       this._applyTransform();
     });
 
-    const endDrag = () => { this.dragging = false; };
+    const endDrag = (e) => {
+      if (drag?.pointerId === e.pointerId) drag = null;
+    };
     this.viewport.addEventListener('pointerup', endDrag);
     this.viewport.addEventListener('pointercancel', endDrag);
     window.addEventListener('resize', () => this.fitToView());

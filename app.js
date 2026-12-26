@@ -520,13 +520,14 @@ function init() {
   populateMetroUI(DEMO_METRO_DATA);
 
   // Era style switcher (2003 / 2015 / 2020)
+  const eraButtons = document.querySelectorAll('.era-switcher [data-era]');
   const syncEraBtns = () => {
-    document.querySelectorAll('.era-btn').forEach(b => {
+    eraButtons.forEach(b => {
       b.classList.toggle('active', b.dataset.era === metroRenderer.eraStyle);
     });
   };
   syncEraBtns();
-  document.querySelectorAll('.era-btn').forEach(btn => {
+  eraButtons.forEach(btn => {
     btn.addEventListener('click', () => {
       metroRenderer.setEraStyle(btn.dataset.era);
       syncEraBtns();
