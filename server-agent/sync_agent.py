@@ -55,6 +55,11 @@ SQUAREMAP_PORT = int(os.environ.get("SQUAREMAP_PORT", "8081"))
 BLUEMAP_PORT = int(os.environ.get("BLUEMAP_PORT", "8082"))
 CLOUDFLARED_EXE = os.environ.get("CLOUDFLARED_EXE", r"D:\metro-mine-server\tools\cloudflared.exe")
 WORLD_DIR = os.environ.get("WORLD_DIR", r"D:\metro-mine-server\world")
+SERVER_DIR = os.environ.get("SERVER_DIR", r"D:\metro-mine-server")
+JAVA_EXE = os.environ.get(
+    "JAVA_EXE",
+    r"C:\Program Files\Eclipse Adoptium\jre-21.0.13.10002-hotspot\bin\java.exe",
+)
 RCON_PORT = int(os.environ.get("RCON_PORT", "25575"))
 RCON_PASSWORD = os.environ.get("RCON_PASSWORD", "")
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "")
@@ -269,6 +274,236 @@ def scan_world_chunks(world_dir: str) -> dict | None:
             continue
 
     return {"regions": regions, "regions_count": len(regions), "chunks_count": total_chunks}
+
+
+# ---------------- Server Process Control (Java 21 + Aikar G1GC) ----------------
+server_action_lock = threading.Lock()
+MC_JVM_FLAGS = [
+    "-Xms4G", "-Xmx8G",
+    "-XX:+UseG1GC",
+    "-XX:+ParallelRefProcEnabled",
+    "-XX:MaxGCPauseMillis=200",
+    "-XX:+UnlockExperimentalVMOptions",
+    "-XX:+DisableExplicitGC",
+    "-XX:+AlwaysPreTouch",
+    "-XX:G1NewSizePercent=30",
+    "-XX:G1MaxNewSizePercent=40",
+    "-XX:G1HeapRegionSize=8M",
+    "-XX:G1ReservePercent=20",
+    "-XX:G1HeapWastePercent=5",
+    "-XX:G1MixedGCCountTarget=4",
+    "-XX:InitiatingHeapOccupancyPercent=15",
+    "-XX:G1MixedGCLiveThresholdPercent=90",
+    "-XX:G1RSetUpdatingPauseTimePercent=5",
+    "-XX:SurvivorRatio=32",
+    "-XX:+PerfDisableSharedMem",
+    "-XX:MaxTenuringThreshold=1",
+    "-jar", "server.jar", "nogui",
+]
+
+
+def is_mc_process_running() -> bool:
+    if ping_minecraft(MC_HOST, MC_PORT).get("online"):
+        return True
+    try:
+        out = subprocess.check_output(
+            [
+                "powershell", "-NoProfile", "-Command",
+                "(Get-CimInstance Win32_Process -Filter \"Name like 'java%'\") | "
+                "Where-Object { $_.CommandLine -like '*server.jar*' } | "
+                "Select-Object -ExpandProperty ProcessId",
+            ],
+            text=True,
+            timeout=6,
+        ).strip()
+        return bool(out)
+    except Exception:
+        return False
+
+
+def notify_other_admins(actor_chat_id, text: str):
+    for cid in TG_ADMIN_CHAT_IDS:
+        if str(cid) == str(actor_chat_id):
+            continue
+        try:
+            send_msg(cid, text)
+        except Exception:
+            pass
+
+
+def _do_start_server(chat_id, actor: str):
+    if not server_action_lock.acquire(blocking=False):
+        send_msg(chat_id, "⏳ Уже выполняется запуск или перезапуск сервера, подожди пару секунд.")
+        return
+    try:
+        if is_mc_process_running():
+            send_msg(chat_id, "✅ Сервер уже запущен (или прямо сейчас грузится)!")
+            return
+        java_path = Path(JAVA_EXE)
+        srv_dir = Path(SERVER_DIR)
+        if not java_path.exists() or not (srv_dir / "server.jar").exists():
+            send_msg(chat_id, f"❌ Не найден Java 21 или server.jar в <code>{esc_html(str(srv_dir))}</code>.")
+            return
+
+        send_msg(chat_id, "▶️ <b>Запускаю сервер Metro Mine на Java 21 + Aikar G1GC...</b>\nНапишу, как только поднимется (~15 сек).")
+        notify_other_admins(chat_id, f"▶️ Админ <b>{esc_html(actor)}</b> запустил сервер Metro Mine.")
+
+        creation_flags = 0
+        if os.name == "nt":
+            creation_flags = subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen(
+            [str(java_path)] + MC_JVM_FLAGS,
+            cwd=str(srv_dir),
+            creationflags=creation_flags,
+        )
+
+        t0 = time.time()
+        for _ in range(50):
+            time.sleep(1)
+            if ping_minecraft(MC_HOST, MC_PORT).get("online"):
+                elapsed = int(time.time() - t0)
+                send_msg(chat_id, f"🟢 <b>Сервер Metro Mine ЗАПУЩЕН за {elapsed} сек!</b>\nМожно заходить 🎮 (BlueMap догрузится ещё через ~30 сек).")
+                return
+        send_msg(chat_id, "⚠️ Сервер не ответил за 50 сек — проверь консоль или <code>latest.log</code>.")
+    except Exception as e:
+        send_msg(chat_id, f"❌ Ошибка запуска сервера: <code>{esc_html(str(e))}</code>")
+    finally:
+        server_action_lock.release()
+
+
+def _do_stop_or_restart_server(chat_id, actor: str, restart: bool = False):
+    if not server_action_lock.acquire(blocking=False):
+        send_msg(chat_id, "⏳ Уже выполняется операция с сервером, подожди.")
+        return
+    try:
+        action_word = "Перезагружаю" if restart else "Останавливаю"
+        if is_mc_process_running():
+            send_msg(chat_id, f"{'🔄' if restart else '🛑'} <b>{action_word} сервер...</b> Сохраняю мир.")
+            notify_other_admins(
+                chat_id,
+                f"{'🔄' if restart else '🛑'} Админ <b>{esc_html(actor)}</b> {'перезагружает' if restart else 'останавливает'} сервер Metro Mine.",
+            )
+            try:
+                run_rcon(f"say [Metro Mine] {'Перезапуск' if restart else 'Остановка'} сервера через 3 сек...")
+                time.sleep(2)
+                run_rcon("save-all flush")
+                time.sleep(2)
+                run_rcon("stop")
+            except Exception as e:
+                send_msg(chat_id, f"❌ Не удалось отправить RCON stop: <code>{esc_html(str(e))}</code>")
+                return
+
+            for _ in range(30):
+                time.sleep(1)
+                if not is_mc_process_running():
+                    break
+            else:
+                send_msg(chat_id, "⚠️ Сервер слишком долго останавливается — проверь консоль.")
+                return
+        elif not restart:
+            send_msg(chat_id, "ℹ️ Сервер и так уже остановлен.")
+            return
+
+        if not restart:
+            send_msg(chat_id, "🛑 <b>Сервер Metro Mine безопасно остановлен.</b>\nЧтобы включить снова — жми <code>/server_start</code> или кнопку в <b>⚙️ Админка</b>.")
+            return
+
+        # Restart: launch cleanly right after shutdown
+        java_path = Path(JAVA_EXE)
+        srv_dir = Path(SERVER_DIR)
+        creation_flags = 0
+        if os.name == "nt":
+            creation_flags = subprocess.CREATE_NEW_CONSOLE | subprocess.CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen(
+            [str(java_path)] + MC_JVM_FLAGS,
+            cwd=str(srv_dir),
+            creationflags=creation_flags,
+        )
+        t0 = time.time()
+        for _ in range(50):
+            time.sleep(1)
+            if ping_minecraft(MC_HOST, MC_PORT).get("online"):
+                elapsed = int(time.time() - t0)
+                send_msg(chat_id, f"🟢 <b>Сервер перезагружен и снова ОНЛАЙН за {elapsed} сек!</b>")
+                return
+        send_msg(chat_id, "⚠️ Сервер запущен, но не ответил за 50 сек — проверь <code>latest.log</code>.")
+    except Exception as e:
+        send_msg(chat_id, f"❌ Ошибка операции: <code>{esc_html(str(e))}</code>")
+    finally:
+        server_action_lock.release()
+
+
+def fetch_live_tps_report() -> str:
+    sc = ""
+    try:
+        sc = run_rcon("servercore status")
+    except Exception as e:
+        return f"❌ Сервер недоступен по RCON: <code>{esc_html(str(e))}</code>"
+    tps_lines = []
+    try:
+        log_path = Path(SERVER_DIR) / "logs" / "latest.log"
+        start_size = log_path.stat().st_size if log_path.exists() else 0
+        run_rcon("spark tps")
+        time.sleep(0.8)
+        if log_path.exists():
+            with log_path.open("r", encoding="utf-8", errors="replace") as f:
+                f.seek(start_size)
+                chunk = f.read()
+            for ln in chunk.splitlines():
+                if "[⚡]" in ln:
+                    clean = ln.split("[⚡]", 1)[1].strip()
+                    if clean:
+                        tps_lines.append(clean)
+    except Exception:
+        pass
+    parts = ["📊 <b>Статус и TPS Metro Mine</b>"]
+    if tps_lines:
+        parts.append("<b>Spark:</b>\n<code>" + esc_html("\n".join(tps_lines)) + "</code>")
+    if sc:
+        parts.append("<b>ServerCore:</b>\n<code>" + esc_html(sc) + "</code>")
+    return "\n\n".join(parts)
+
+
+def build_admin_panel():
+    online = ping_minecraft(MC_HOST, MC_PORT).get("online")
+    with tunnel_lock:
+        sq = tunnel_urls.get("squaremap_url") or "не запущен"
+        bm = tunnel_urls.get("bluemap_url") or "не запущен"
+    state_line = "🟢 <b>Сервер: ОНЛАЙН</b>" if online else "🔴 <b>Сервер: ОФФЛАЙН</b>"
+    text = (
+        "👑 <b>Админ-панель Metro Mine</b>\n"
+        f"{state_line}\n\n"
+        f"🗺 Squaremap: {sq}\n"
+        f"🧊 BlueMap 3D: {bm}\n\n"
+        "<b>Команды админа:</b>\n"
+        "• <code>/server_start</code> — запустить сервер (Java 21)\n"
+        "• <code>/server_restart</code> — безопасно перезагрузить\n"
+        "• <code>/server_stop</code> — остановить (с подтверждением)\n"
+        "• <code>/tps</code> — статус TPS и ServerCore\n"
+        "• <code>/wl add|remove|list</code> — управление вайтлистом\n"
+        "• <code>/say Текст</code> — объявление в чат сервера\n"
+        "• <code>/cmd Команда</code> — команда консоли (<code>stop</code> заблокирован)\n"
+        "• <code>/requests</code> — все ожидающие заявки"
+    )
+    if online:
+        markup = {
+            "inline_keyboard": [
+                [
+                    {"text": "🔄 Перезагрузить", "callback_data": "srv:restart"},
+                    {"text": "🛑 Остановить", "callback_data": "srv:stop_ask"},
+                ],
+                [
+                    {"text": "📊 TPS и нагрузка", "callback_data": "srv:tps"},
+                ],
+            ]
+        }
+    else:
+        markup = {
+            "inline_keyboard": [
+                [{"text": "▶️ Запустить сервер (Java 21)", "callback_data": "srv:start"}],
+            ]
+        }
+    return text, markup
 
 
 # ---------------- Interactive Telegram Bot (Users + Admins) ----------------
@@ -491,23 +726,33 @@ def handle_user_message(msg: dict):
         return
 
     if text in ("⚙️ Админка", "/admin"):
-        with tunnel_lock:
-            sq = tunnel_urls.get("squaremap_url") or "не запущен"
-            bm = tunnel_urls.get("bluemap_url") or "не запущен"
+        panel_text, panel_markup = build_admin_panel()
+        send_msg(chat_id, panel_text, reply_markup=panel_markup)
+        return
+
+    if text in ("/server_start", "/start_server"):
+        threading.Thread(target=_do_start_server, args=(chat_id, username), daemon=True).start()
+        return
+
+    if text in ("/server_restart", "/restart"):
+        threading.Thread(target=_do_stop_or_restart_server, args=(chat_id, username, True), daemon=True).start()
+        return
+
+    if text in ("/server_stop", "/stop_server"):
         send_msg(
             chat_id,
-            "👑 <b>Админ-панель Metro Mine</b>\n\n"
-            f"🗺 Squaremap: {sq}\n"
-            f"🧊 BlueMap 3D: {bm}\n\n"
-            "<b>Команды админа:</b>\n"
-            "• <code>/wl add Ник</code> — добавить в вайтлист\n"
-            "• <code>/wl remove Ник</code> — убрать из вайтлиста\n"
-            "• <code>/wl list</code> — список вайтлиста\n"
-            "• <code>/say Текст</code> — объявление в чат сервера\n"
-            "• <code>/cmd Команда</code> — выполнить любую команду в консоли сервера (например <code>/cmd time set day</code>)\n"
-            "• <code>/requests</code> — все ожидающие заявки",
-            reply_markup=kb,
+            "⚠️ <b>Точно остановить сервер Metro Mine?</b>\nИгроки будут отключены (мир сохранится).",
+            reply_markup={
+                "inline_keyboard": [[
+                    {"text": "✅ Да, остановить", "callback_data": "srv:stop_confirm"},
+                    {"text": "❌ Отмена", "callback_data": "srv:cancel"},
+                ]]
+            },
         )
+        return
+
+    if text == "/tps":
+        send_msg(chat_id, fetch_live_tps_report(), reply_markup=kb)
         return
 
     if text.startswith("/wl"):
@@ -530,6 +775,18 @@ def handle_user_message(msg: dict):
 
     if text.startswith("/cmd "):
         cmd = text.split(None, 1)[1].strip().lstrip("/")
+        first_word = (cmd.split()[0].lower() if cmd.split() else "")
+        if first_word in ("stop", "end", "shutdown"):
+            send_msg(
+                chat_id,
+                "🚫 <b>Команда <code>stop</code> через <code>/cmd</code> запрещена</b>, чтобы случайно не положить сервер.\n\n"
+                "Используй безопасные команды или кнопки в <b>⚙️ Админка</b>:\n"
+                "• <code>/server_restart</code> — перезапуск\n"
+                "• <code>/server_start</code> — запуск\n"
+                "• <code>/server_stop</code> — остановка с подтверждением",
+                reply_markup=kb,
+            )
+            return
         try:
             resp = run_rcon(cmd)
             send_msg(chat_id, f"⚡ <code>/{esc_html(cmd)}</code>\nОтвет: <code>{esc_html(resp or 'OK (без вывода)')}</code>", reply_markup=kb)
@@ -553,7 +810,10 @@ def telegram_bot_loop():
                 {"command": "connect", "description": "IP Radmin VPN и инструкция"},
                 {"command": "apply", "description": "Подать заявку в вайтлист (/apply Ник)"},
                 {"command": "requests", "description": "[Админ] Ожидающие заявки"},
-                {"command": "admin", "description": "[Админ] Панель управления"},
+                {"command": "admin", "description": "[Админ] Панель управления сервером"},
+                {"command": "server_start", "description": "[Админ] Запустить сервер (Java 21)"},
+                {"command": "server_restart", "description": "[Админ] Перезагрузить сервер"},
+                {"command": "tps", "description": "[Админ] Статус TPS и ServerCore"},
             ]
         })
     except Exception as e:
@@ -577,19 +837,61 @@ def telegram_bot_loop():
                         tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Только для админов!"})
                         continue
                     parts = cb.get("data", "").split(":")
+                    actor = f"@{cb['from']['username']}" if cb["from"].get("username") else cb["from"].get("first_name", "Admin")
+                    cb_chat_id = cb["message"]["chat"]["id"]
+                    cb_msg_id = cb["message"]["message_id"]
                     if len(parts) == 3 and parts[0] == "wl":
                         _, new_status, rid = parts
                         agent_call({"action": "update_whitelist", "id": rid, "patch": {"status": new_status}})
-                        actor = cb["from"].get("username") or cb["from"].get("first_name") or "Admin"
-                        label = f"✅ Одобрено (@{actor})" if new_status == "approved" else f"❌ Отклонено (@{actor})"
+                        label = f"✅ Одобрено ({actor})" if new_status == "approved" else f"❌ Отклонено ({actor})"
                         tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": label})
                         tg_call("editMessageReplyMarkup", {
-                            "chat_id": cb["message"]["chat"]["id"],
-                            "message_id": cb["message"]["message_id"],
+                            "chat_id": cb_chat_id,
+                            "message_id": cb_msg_id,
                             "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
                         })
                         if new_status == "approved":
                             sync_whitelist_background()
+                    elif len(parts) == 2 and parts[0] == "srv":
+                        act = parts[1]
+                        if act == "start":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Запускаю сервер..."})
+                            threading.Thread(target=_do_start_server, args=(cb_chat_id, actor), daemon=True).start()
+                        elif act == "restart":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Перезагружаю сервер..."})
+                            threading.Thread(target=_do_stop_or_restart_server, args=(cb_chat_id, actor, True), daemon=True).start()
+                        elif act == "stop_ask":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Подтверди остановку"})
+                            send_msg(
+                                cb_chat_id,
+                                "⚠️ <b>Точно остановить сервер Metro Mine?</b>",
+                                reply_markup={
+                                    "inline_keyboard": [[
+                                        {"text": "✅ Да, остановить", "callback_data": "srv:stop_confirm"},
+                                        {"text": "❌ Отмена", "callback_data": "srv:cancel"},
+                                    ]]
+                                },
+                            )
+                        elif act == "stop_confirm":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Останавливаю..."})
+                            tg_call("editMessageReplyMarkup", {
+                                "chat_id": cb_chat_id,
+                                "message_id": cb_msg_id,
+                                "reply_markup": {"inline_keyboard": [[{"text": f"🛑 Остановка ({actor})", "callback_data": "noop"}]]},
+                            })
+                            threading.Thread(target=_do_stop_or_restart_server, args=(cb_chat_id, actor, False), daemon=True).start()
+                        elif act == "cancel":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Отменено"})
+                            tg_call("editMessageReplyMarkup", {
+                                "chat_id": cb_chat_id,
+                                "message_id": cb_msg_id,
+                                "reply_markup": {"inline_keyboard": [[{"text": "❌ Отменено", "callback_data": "noop"}]]},
+                            })
+                        elif act == "tps":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Замеряю TPS..."})
+                            send_msg(cb_chat_id, fetch_live_tps_report())
+                    else:
+                        tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": ""})
             # Fast 3-second poll for new website whitelist requests!
             now = time.time()
             if now - last_wl_check >= 3:
