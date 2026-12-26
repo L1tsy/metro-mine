@@ -122,12 +122,15 @@ def _run_tunnel_loop(name: str, config_key: str, local_port: int):
                 if m:
                     url = m.group(0)
                     with tunnel_lock:
-                        if tunnel_urls.get(config_key) != url:
+                        prev_url = tunnel_urls.get(config_key)
+                        if prev_url != url:
                             tunnel_urls[config_key] = url
                             print(f"[TUNNEL:{name}] LIVE -> {url}", flush=True)
                             try:
                                 upsert_state("config", {config_key: url}, merge=True)
                                 print(f"[TUNNEL:{name}] Published {config_key} to Supabase!", flush=True)
+                                if prev_url:
+                                    send_admin_log(f"🔗 <b>Обновился туннель {esc_html(name)}:</b>\n{url}")
                             except Exception as e:
                                 print(f"[TUNNEL:{name}] Supabase publish error: {e}", flush=True)
             proc.wait()
@@ -464,15 +467,143 @@ def fetch_live_tps_report() -> str:
     return "\n\n".join(parts)
 
 
-def build_admin_panel():
+# ---------------- Live Admin Event Logging ----------------
+PREFS_FILE = BASE_DIR / "bot_prefs.json"
+prefs_lock = threading.Lock()
+
+
+def _load_prefs() -> dict:
+    try:
+        if PREFS_FILE.exists():
+            return json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {"logs_muted": []}
+
+
+def _save_prefs(data: dict):
+    try:
+        PREFS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def is_logs_enabled(chat_id) -> bool:
+    with prefs_lock:
+        muted = set(str(x) for x in _load_prefs().get("logs_muted", []))
+    return str(chat_id) not in muted
+
+
+def toggle_logs(chat_id) -> bool:
+    with prefs_lock:
+        data = _load_prefs()
+        muted = set(str(x) for x in data.get("logs_muted", []))
+        scid = str(chat_id)
+        if scid in muted:
+            muted.remove(scid)
+            enabled = True
+        else:
+            muted.add(scid)
+            enabled = False
+        data["logs_muted"] = sorted(muted)
+        _save_prefs(data)
+    return enabled
+
+
+def send_admin_log(message_html: str):
+    if not TG_BOT_TOKEN or not TG_ADMIN_CHAT_IDS:
+        return
+    ts = time.strftime("%H:%M:%S")
+    full_text = f"<code>[{ts}]</code> {message_html}"
+    for cid in TG_ADMIN_CHAT_IDS:
+        if not is_logs_enabled(cid):
+            continue
+        try:
+            send_msg(cid, full_text)
+        except Exception as e:
+            print(f"[LOG] send to {cid} err: {e}", flush=True)
+
+
+JOIN_RE = re.compile(r"\[Server thread/INFO\]: ([A-Za-z0-9_]{2,32}) joined the game")
+LOST_CONN_RE = re.compile(r"\[Server thread/INFO\]: (?:com\.mojang\.authlib\.GameProfile@[^\[]+\[id=[^,]+,name=([A-Za-z0-9_]{2,32})[^\]]*\] \([^)]+\)|([A-Za-z0-9_]{2,32})) lost connection: (.+)")
+LAG_RE = re.compile(r"Can't keep up!.*Running (\d+)ms or (\d+) ticks behind")
+
+
+def server_log_watcher_loop():
+    """Tail latest.log every 2s to report player joins/leaves/timeouts/crashes in Telegram."""
+    log_path = Path(SERVER_DIR) / "logs" / "latest.log"
+    pos = log_path.stat().st_size if log_path.exists() else 0
+    last_lag_alert = 0.0
+    boot_ts = time.time()
+
+    while True:
+        try:
+            if not log_path.exists():
+                pos = 0
+                time.sleep(2)
+                continue
+            size = log_path.stat().st_size
+            if size < pos:
+                # Log rotated on server restart!
+                pos = 0
+                boot_ts = time.time()
+            if size > pos:
+                with log_path.open("r", encoding="utf-8", errors="replace") as f:
+                    f.seek(pos)
+                    chunk = f.read()
+                    pos = f.tell()
+                for line in chunk.splitlines():
+                    m_join = JOIN_RE.search(line)
+                    if m_join:
+                        nick = m_join.group(1)
+                        st = ping_minecraft(MC_HOST, MC_PORT)
+                        cnt = f" (онлайн: <b>{st['players_online']}/{st['players_max']}</b>)" if st.get("online") else ""
+                        send_admin_log(f"➕ <b>{esc_html(nick)}</b> зашёл на сервер{cnt}")
+                        continue
+
+                    m_lost = LOST_CONN_RE.search(line)
+                    if m_lost:
+                        nick = m_lost.group(1) or m_lost.group(2)
+                        reason = m_lost.group(3).strip()
+                        rlow = reason.lower()
+                        if "white-listed" in rlow or "whitelisted" in rlow:
+                            send_admin_log(f"🚫 <b>{esc_html(nick)}</b> пытался зайти (нет в вайтлисте)")
+                        elif reason == "Disconnected":
+                            st = ping_minecraft(MC_HOST, MC_PORT)
+                            cnt = f" (онлайн: <b>{st['players_online']}/{st['players_max']}</b>)" if st.get("online") else ""
+                            send_admin_log(f"➖ <b>{esc_html(nick)}</b> вышел с сервера{cnt}")
+                        else:
+                            send_admin_log(f"⚠️ <b>{esc_html(nick)}</b> отключён: <code>{esc_html(reason)}</code>")
+                        continue
+
+                    if "This crash report has been saved" in line:
+                        send_admin_log("💥 <b>КРАШ СЕРВЕРА!</b> Сохранён crash-report — проверь консоль или перезапусти через <code>/server_start</code>.")
+                        continue
+
+                    m_lag = LAG_RE.search(line)
+                    if m_lag and (time.time() - boot_ts > 40):
+                        ms = int(m_lag.group(1))
+                        ticks = int(m_lag.group(2))
+                        if ms >= 4000 and (time.time() - last_lag_alert >= 300):
+                            last_lag_alert = time.time()
+                            send_admin_log(f"⚠️ <b>Просадка TPS:</b> сервер отстал на <b>{ms} мс</b> ({ticks} тиков)")
+        except Exception as e:
+            print(f"[LOGWATCH] err: {e}", flush=True)
+        time.sleep(2)
+
+
+def build_admin_panel(chat_id=None):
     online = ping_minecraft(MC_HOST, MC_PORT).get("online")
+    logs_on = is_logs_enabled(chat_id) if chat_id is not None else True
     with tunnel_lock:
         sq = tunnel_urls.get("squaremap_url") or "не запущен"
         bm = tunnel_urls.get("bluemap_url") or "не запущен"
     state_line = "🟢 <b>Сервер: ОНЛАЙН</b>" if online else "🔴 <b>Сервер: ОФФЛАЙН</b>"
+    logs_line = "📜 Логи событий: <b>ВКЛ</b>" if logs_on else "🔇 Логи событий: <b>ВЫКЛ</b>"
+    logs_btn_text = "📜 Логи: ВКЛ" if logs_on else "🔇 Логи: ВЫКЛ"
     text = (
         "👑 <b>Админ-панель Metro Mine</b>\n"
-        f"{state_line}\n\n"
+        f"{state_line}  |  {logs_line}\n\n"
         f"🗺 Squaremap: {sq}\n"
         f"🧊 BlueMap 3D: {bm}\n\n"
         "<b>Команды админа:</b>\n"
@@ -480,6 +611,7 @@ def build_admin_panel():
         "• <code>/server_restart</code> — безопасно перезагрузить\n"
         "• <code>/server_stop</code> — остановить (с подтверждением)\n"
         "• <code>/tps</code> — статус TPS и ServerCore\n"
+        "• <code>/logs</code> — вкл/выкл авто-логи событий\n"
         "• <code>/wl add|remove|list</code> — управление вайтлистом\n"
         "• <code>/say Текст</code> — объявление в чат сервера\n"
         "• <code>/cmd Команда</code> — команда консоли (<code>stop</code> заблокирован)\n"
@@ -494,6 +626,7 @@ def build_admin_panel():
                 ],
                 [
                     {"text": "📊 TPS и нагрузка", "callback_data": "srv:tps"},
+                    {"text": logs_btn_text, "callback_data": "srv:toggle_logs"},
                 ],
             ]
         }
@@ -501,6 +634,7 @@ def build_admin_panel():
         markup = {
             "inline_keyboard": [
                 [{"text": "▶️ Запустить сервер (Java 21)", "callback_data": "srv:start"}],
+                [{"text": logs_btn_text, "callback_data": "srv:toggle_logs"}],
             ]
         }
     return text, markup
@@ -726,8 +860,19 @@ def handle_user_message(msg: dict):
         return
 
     if text in ("⚙️ Админка", "/admin"):
-        panel_text, panel_markup = build_admin_panel()
+        panel_text, panel_markup = build_admin_panel(chat_id)
         send_msg(chat_id, panel_text, reply_markup=panel_markup)
+        return
+
+    if text == "/logs":
+        enabled = toggle_logs(chat_id)
+        send_msg(
+            chat_id,
+            "📜 <b>Авто-логирование событий ВКЛЮЧЕНО</b> (онлайн/оффлайн, входы/выходы, вылеты, краши)."
+            if enabled else
+            "🔇 <b>Авто-логирование событий ВЫКЛЮЧЕНО</b> для тебя. Включить снова: <code>/logs</code>.",
+            reply_markup=kb,
+        )
         return
 
     if text in ("/server_start", "/start_server"):
@@ -814,6 +959,7 @@ def telegram_bot_loop():
                 {"command": "server_start", "description": "[Админ] Запустить сервер (Java 21)"},
                 {"command": "server_restart", "description": "[Админ] Перезагрузить сервер"},
                 {"command": "tps", "description": "[Админ] Статус TPS и ServerCore"},
+                {"command": "logs", "description": "[Админ] Вкл/выкл авто-логи событий"},
             ]
         })
     except Exception as e:
@@ -890,6 +1036,21 @@ def telegram_bot_loop():
                         elif act == "tps":
                             tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Замеряю TPS..."})
                             send_msg(cb_chat_id, fetch_live_tps_report())
+                        elif act == "toggle_logs":
+                            enabled = toggle_logs(cb_chat_id)
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Логи ВКЛ" if enabled else "Логи ВЫКЛ"})
+                            new_text, new_markup = build_admin_panel(cb_chat_id)
+                            try:
+                                tg_call("editMessageText", {
+                                    "chat_id": cb_chat_id,
+                                    "message_id": cb_msg_id,
+                                    "text": new_text,
+                                    "parse_mode": "HTML",
+                                    "disable_web_page_preview": True,
+                                    "reply_markup": new_markup,
+                                })
+                            except Exception:
+                                pass
                     else:
                         tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": ""})
             # Fast 3-second poll for new website whitelist requests!
@@ -941,15 +1102,51 @@ def main():
     print("Metro Mine Sync + Tunnels + Interactive Telegram Bot started.", flush=True)
     start_tunnels()
     threading.Thread(target=telegram_bot_loop, daemon=True).start()
+    threading.Thread(target=server_log_watcher_loop, daemon=True).start()
 
     last_chunks_sync = 0
+    last_status_push = 0
+    prev_online = None
+    prev_players_cnt = None
+    offline_streak = 0
+
     while True:
         try:
-            last_status = ping_minecraft(MC_HOST, MC_PORT)
-            upsert_state("status", last_status)
-            print(f"[STATUS] online={last_status['online']} players={last_status['players_online']}/{last_status['players_max']}", flush=True)
-
+            st = ping_minecraft(MC_HOST, MC_PORT)
+            last_status = st
             now = time.time()
+
+            # Track server online/offline state transitions with 2-check debounce on offline
+            if st["online"]:
+                offline_streak = 0
+                if prev_online is None:
+                    prev_online = True
+                    send_admin_log(
+                        f"🤖 <b>Мониторинг Metro Mine активен</b> — сервер 🟢 <b>ОНЛАЙН</b> "
+                        f"({st['players_online']}/{st['players_max']})"
+                    )
+                elif prev_online is False:
+                    prev_online = True
+                    send_admin_log(
+                        f"🟢 <b>Сервер Metro Mine стал ОНЛАЙН!</b> "
+                        f"(игроков: {st['players_online']}/{st['players_max']})"
+                    )
+            else:
+                offline_streak += 1
+                if prev_online is None:
+                    prev_online = False
+                    send_admin_log("🤖 <b>Мониторинг Metro Mine активен</b> — сервер сейчас 🔴 <b>ОФФЛАЙН</b>")
+                elif prev_online is True and offline_streak >= 2:
+                    prev_online = False
+                    send_admin_log("🔴 <b>Сервер Metro Mine ушёл в ОФФЛАЙН!</b>\nЗапустить снова: <code>/server_start</code>")
+
+            # Push to Supabase immediately on state/player change or every SYNC_INTERVAL
+            if (now - last_status_push >= SYNC_INTERVAL) or (st["players_online"] != prev_players_cnt):
+                upsert_state("status", st)
+                last_status_push = now
+                prev_players_cnt = st["players_online"]
+                print(f"[STATUS] online={st['online']} players={st['players_online']}/{st['players_max']}", flush=True)
+
             if WORLD_DIR and (now - last_chunks_sync >= 300):
                 chunks = scan_world_chunks(WORLD_DIR)
                 if chunks:
@@ -961,7 +1158,7 @@ def main():
         except Exception as e:
             print(f"[ERR] {e}", flush=True)
 
-        time.sleep(SYNC_INTERVAL)
+        time.sleep(5)
 
 
 if __name__ == "__main__":

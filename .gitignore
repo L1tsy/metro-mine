@@ -1,4 +1,5 @@
 server-agent/.env
+server-agent/bot_prefs.json
 __pycache__/
 *.pyc
 .DS_Store
