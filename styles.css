@@ -280,7 +280,89 @@ button, a, select, .line-item {
   height: auto;
 }
 
-[data-theme="dark"] .train-banner { filter: brightness(.8); }
+.train-slideshow {
+  position: relative;
+  aspect-ratio: 960 / 340;
+  overflow: hidden;
+  background: #0d1525;
+  cursor: pointer;
+  user-select: none;
+}
+
+.train-slideshow .slide-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.04);
+  transition: opacity 1.15s cubic-bezier(.4, 0, .2, 1), transform 6.2s ease-out;
+  will-change: opacity, transform;
+}
+
+.train-slideshow .slide-img.active {
+  opacity: 1;
+  transform: scale(1);
+  z-index: 1;
+}
+
+.train-slideshow .slide-gradient {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 54%;
+  background: linear-gradient(to top, rgba(9, 14, 26, .76) 0%, rgba(9, 14, 26, .22) 55%, transparent 100%);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.train-slideshow .slide-caption {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 3;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(13, 21, 37, .62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, .14);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1.35;
+  transition: opacity .35s ease;
+  pointer-events: none;
+}
+
+.train-slideshow .slide-dots {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.train-slideshow .slide-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .42);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: width .3s ease, background .3s ease;
+}
+
+.train-slideshow .slide-dot.active {
+  width: 18px;
+  background: #ffffff;
+}
+
+[data-theme="dark"] .train-slideshow .slide-img { filter: brightness(.92); }
 
 .planner-body, .lines-card { padding: var(--card-space); }
 
@@ -409,19 +491,67 @@ button, a, select, .line-item {
 .route-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 10px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12.5px;
+}
+
+.route-kpi {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.route-kpi-time {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .route-step {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 6px 0;
+  padding: 7px 0;
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.48;
+}
+
+.route-step-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.route-footnote {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.route-step-badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .route-step-dot {
@@ -453,20 +583,18 @@ button, a, select, .line-item {
 .line-item.dimmed:not(:hover) .line-swatch { opacity: .4; }
 
 .line-swatch {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border-radius: 999px;
   flex-shrink: 0;
-  display: grid;
-  place-items: center;
-}
-
-.line-swatch::after {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -.01em;
 }
 
 .line-count {
@@ -1044,6 +1172,7 @@ button, a, select, .line-item {
 .form-card .train-banner {
   width: calc(100% + 2 * var(--inset));
   margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 24px;
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .form-card h2 {

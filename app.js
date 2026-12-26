@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm';
-import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=2';
-import { ChunksMapRenderer } from './chunks-map.js?v=2';
+import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=3';
+import { ChunksMapRenderer } from './chunks-map.js?v=3';
 
 // Public Supabase credentials (publishable key — RLS protects all writes/admin tables)
 const SUPABASE_URL = 'https://efiwcnouyiejzqvcbvop.supabase.co';
@@ -102,27 +102,77 @@ function initTabs() {
 }
 
 /* ---------------- Metro Map UI & Route Planner ---------------- */
+function lineColorEmoji(hex) {
+  const c = String(hex || '').toUpperCase();
+  if (c === '#E42313') return '🔴';
+  if (c === '#199F49') return '🟢';
+  if (c === '#0078BF') return '🔵';
+  if (c === '#F5B800') return '🟡';
+  return '🚇';
+}
+
+function formatDurationRu(totalSec) {
+  const s = Math.max(1, Math.round(totalSec || 0));
+  if (s < 60) return `~${s} сек`;
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return rem >= 5 ? `~${m} мин ${rem} сек` : `~${m} мин`;
+}
+
+function formatDistRu(meters) {
+  const m = Math.round(meters || 0);
+  if (m < 1000) return `${m} м`;
+  return `${(m / 1000).toFixed(2).replace('.', ',')} км`;
+}
+
 function populateMetroUI(data) {
   currentMetroData = data;
-  const stations = [...(data.stations || [])].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 
-  // Populate A/B selects
+  // Map each stationId -> its primary route (number + color)
+  const routeByStation = new Map();
+  (data.routes || []).forEach((r, idx) => {
+    const num = r.number || String(idx + 1);
+    for (const sid of r.stationIds || []) {
+      if (!routeByStation.has(sid)) {
+        routeByStation.set(sid, { number: num, color: r.color || '#E42313', name: r.name });
+      }
+    }
+  });
+
+  const stations = [...(data.stations || [])].sort((a, b) => {
+    const byName = a.name.replace(/ё/gi, 'е').localeCompare(b.name.replace(/ё/gi, 'е'), 'ru');
+    if (byName !== 0) return byName;
+    const ra = routeByStation.get(a.id)?.number || '99';
+    const rb = routeByStation.get(b.id)?.number || '99';
+    return ra.localeCompare(rb, 'ru', { numeric: true });
+  });
+
+  // Populate A/B selects with colored line badge + line number
   const fromSel = $('route-from');
   const toSel = $('route-to');
+  const prevFrom = fromSel.value;
+  const prevTo = toSel.value;
   const opts = '<option value="">Выберите станцию…</option>' +
-    stations.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+    stations.map(s => {
+      const rm = routeByStation.get(s.id);
+      const prefix = rm ? `${lineColorEmoji(rm.color)} [${rm.number}] ` : '';
+      return `<option value="${escapeHtml(s.id)}">${escapeHtml(prefix + s.name)}</option>`;
+    }).join('');
   fromSel.innerHTML = opts;
   toSel.innerHTML = opts;
+  if (prevFrom) fromSel.value = prevFrom;
+  if (prevTo) toSel.value = prevTo;
 
-  // Populate lines legend
+  // Populate lines legend with numbered metro badges
   const linesList = $('lines-list');
   linesList.innerHTML = '';
-  for (const r of data.routes || []) {
+  (data.routes || []).forEach((r, idx) => {
+    const num = r.number || String(idx + 1);
     const item = document.createElement('div');
     item.className = 'line-item';
     item.dataset.lineId = r.id;
     item.innerHTML = `
-      <span class="line-swatch" style="background:${escapeHtml(r.color || '#E42313')}"></span>
+      <span class="line-swatch" style="background:${escapeHtml(r.color || '#E42313')}">${escapeHtml(num)}</span>
       <span>${escapeHtml(r.name)}</span>
       <span class="line-count">${(r.stationIds || []).length}</span>
     `;
@@ -131,7 +181,7 @@ function populateMetroUI(data) {
       updateLineLegendState();
     });
     linesList.appendChild(item);
-  }
+  });
 
   // Sync badge
   const badge = $('mtr-sync-badge');
@@ -191,39 +241,72 @@ function runRouteSearch() {
     return;
   }
 
-  // Group consecutive rides on the same line
+  if (res.sameHub) {
+    resBox.innerHTML = `
+      <div class="route-summary">
+        <span class="route-kpi route-kpi-time">⏱ ${formatDurationRu(res.totalSeconds)}</span>
+        <span class="route-kpi">🔄 Переход между линиями</span>
+      </div>
+      <div class="route-step-meta">Эти станции находятся на одном пересадочном узле — достаточно перейти пешком.</div>
+    `;
+    return;
+  }
+
+  // Group consecutive rides on the same line with real MTR travel time & distance
   const segments = [];
-  for (const step of res.steps) {
+  res.steps.forEach((step, idx) => {
     if (step.edge.type === 'ride') {
       const [fromSid] = step.from.split('|');
       const [toSid] = step.to.split('|');
+      const m = step.edge.meta || { dist: 0, sec: 45, dwell: 20, speed: 42 };
+      const nextSameLine = res.steps[idx + 1]?.edge?.type === 'ride' && res.steps[idx + 1]?.edge?.route?.id === step.edge.route.id;
+      const stepSec = (m.sec || 45) + (nextSameLine ? (m.dwell ?? 20) : 0);
       const last = segments[segments.length - 1];
       if (last && last.type === 'ride' && last.route.id === step.edge.route.id) {
         last.toId = toSid;
         last.stops++;
+        last.sec += stepSec;
+        last.dist += m.dist || 0;
       } else {
-        segments.push({ type: 'ride', route: step.edge.route, fromId: fromSid, toId: toSid, stops: 1 });
+        segments.push({
+          type: 'ride',
+          route: step.edge.route,
+          fromId: fromSid,
+          toId: toSid,
+          stops: 1,
+          sec: stepSec,
+          dist: m.dist || 0
+        });
       }
     } else {
-      segments.push({ type: 'transfer', toId: step.to.split('|')[0] });
+      segments.push({
+        type: 'transfer',
+        toId: step.to.split('|')[0],
+        sec: step.edge.meta?.sec || 45
+      });
     }
-  }
+  });
 
   const stName = (id) => metroRenderer.stationMap.get(id)?.name || id;
   let html = `
     <div class="route-summary">
-      <span>🚇 Станций: ${res.stops}</span>
-      <span>🔄 Пересадок: ${res.transfers}</span>
+      <span class="route-kpi route-kpi-time">⏱ ${formatDurationRu(res.totalSeconds)}</span>
+      <span class="route-kpi">🚇 Ост.: ${res.stops}</span>
+      <span class="route-kpi">🔄 Пересадок: ${res.transfers}</span>
+      ${res.totalDistance > 0 ? `<span class="route-kpi">📏 ${formatDistRu(res.totalDistance)}</span>` : ''}
     </div>
   `;
   for (const seg of segments) {
     if (seg.type === 'ride') {
+      const num = seg.route.number || '•';
+      const avgKmh = seg.dist > 0 && seg.sec > 0 ? Math.round((seg.dist / seg.sec) * 3.6) : 0;
       html += `
         <div class="route-step">
-          <span class="route-step-dot" style="background:${escapeHtml(seg.route.color)}"></span>
+          <span class="route-step-badge" style="background:${escapeHtml(seg.route.color)}">${escapeHtml(num)}</span>
           <div>
             <strong>${escapeHtml(seg.route.name)}</strong><br/>
-            ${escapeHtml(stName(seg.fromId))} → ${escapeHtml(stName(seg.toId))} (${seg.stops} ост.)
+            ${escapeHtml(stName(seg.fromId))} → ${escapeHtml(stName(seg.toId))}
+            <div class="route-step-meta">${seg.stops} ост. · ${formatDurationRu(seg.sec)}${seg.dist > 0 ? ` · ${formatDistRu(seg.dist)}` : ''}${avgKmh > 0 ? ` · ~${avgKmh} км/ч` : ''}</div>
           </div>
         </div>
       `;
@@ -231,11 +314,12 @@ function runRouteSearch() {
       html += `
         <div class="route-step" style="color:var(--text-muted)">
           <span class="route-step-dot" style="background:var(--border)"></span>
-          <div>Пересадка на станции <strong>${escapeHtml(stName(seg.toId))}</strong></div>
+          <div>Пересадка на ст. <strong>${escapeHtml(stName(seg.toId))}</strong> <span class="route-step-meta">(${formatDurationRu(seg.sec)})</span></div>
         </div>
       `;
     }
   }
+  html += `<div class="route-footnote">Время рассчитано по реальной длине перегонов, ограничениям скорости и стоянкам MTR 4</div>`;
   resBox.innerHTML = html;
 }
 
@@ -305,14 +389,20 @@ async function loadServerState() {
     }
   }
 
-  // 3. MTR Metro Data Snapshot (Supabase or local static mtr_data.json fallback)
+  // 3. MTR Metro Data Snapshot (Supabase or local static mtr_data.json fallback + always keep real segment speeds)
   let mtrPayload = byKey.mtr_map?.payload;
   let mtrUpdated = byKey.mtr_map?.updated_at || null;
-  if (!mtrPayload || !mtrPayload.stations?.length) {
+  let staticMtr = null;
+  if (!mtrPayload || !mtrPayload.stations?.length || !mtrPayload.segments) {
     try {
-      const r = await fetch('./mtr_data.json');
-      if (r.ok) mtrPayload = await r.json();
+      const r = await fetch('./mtr_data.json?v=3');
+      if (r.ok) staticMtr = await r.json();
     } catch (_) {}
+  }
+  if (!mtrPayload || !mtrPayload.stations?.length) {
+    mtrPayload = staticMtr;
+  } else if (!mtrPayload.segments && staticMtr?.segments) {
+    mtrPayload = { ...mtrPayload, segments: staticMtr.segments };
   }
   if (mtrPayload && mtrPayload.stations?.length) {
     const mtr = {
@@ -505,12 +595,105 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+/* ---------------- Real Server Screenshot Slideshow ---------------- */
+const DEFAULT_SLIDES = [
+  { src: 'gallery/01-depot-vysotovo.webp', caption: 'ТЧ-3 «Высотово»' },
+  { src: 'gallery/02-gorny-city.webp', caption: 'Горный Сити' },
+  { src: 'gallery/03-vishnevaya.webp', caption: 'ст. Вишнёвая' },
+  { src: 'gallery/04-station-hall.webp', caption: 'Эстакада метро' },
+  { src: 'gallery/05-ostrovnoi.webp', caption: 'мкр. Островной' },
+  { src: 'gallery/06-city-view.webp', caption: 'Городские кварталы' }
+];
+
+async function initBannerSlideshow() {
+  const containers = [...document.querySelectorAll('[data-slideshow]')];
+  if (!containers.length) return;
+
+  let slides = DEFAULT_SLIDES;
+  try {
+    const r = await fetch('./gallery/slides.json?v=3');
+    if (r.ok) {
+      const parsed = await r.json();
+      if (Array.isArray(parsed) && parsed.length > 0) slides = parsed;
+    }
+  } catch (_) {}
+
+  containers.forEach((box) => {
+    box.innerHTML = '';
+    const imgs = slides.map((s, idx) => {
+      const img = document.createElement('img');
+      img.className = 'slide-img' + (idx === 0 ? ' active' : '');
+      img.src = s.src;
+      img.alt = s.caption || 'Metro Mine';
+      img.width = 960;
+      img.height = 340;
+      img.loading = idx === 0 ? 'eager' : 'lazy';
+      box.appendChild(img);
+      return img;
+    });
+
+    const grad = document.createElement('div');
+    grad.className = 'slide-gradient';
+    box.appendChild(grad);
+
+    const captionEl = document.createElement('span');
+    captionEl.className = 'slide-caption';
+    captionEl.textContent = slides[0]?.caption || '';
+    box.appendChild(captionEl);
+
+    const dotsWrap = document.createElement('div');
+    dotsWrap.className = 'slide-dots';
+    const dots = slides.map((_, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slide-dot' + (idx === 0 ? ' active' : '');
+      b.setAttribute('aria-label', `Слайд ${idx + 1}`);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        show(idx);
+      });
+      dotsWrap.appendChild(b);
+      return b;
+    });
+    box.appendChild(dotsWrap);
+
+    let current = 0;
+    let paused = false;
+
+    const show = (nextIdx) => {
+      const next = (nextIdx + slides.length) % slides.length;
+      if (next === current) return;
+      imgs[current].classList.remove('active');
+      dots[current].classList.remove('active');
+      current = next;
+      imgs[current].classList.add('active');
+      dots[current].classList.add('active');
+      captionEl.style.opacity = '0';
+      setTimeout(() => {
+        captionEl.textContent = slides[current]?.caption || '';
+        captionEl.style.opacity = '1';
+      }, 220);
+    };
+
+    box.addEventListener('click', () => show(current + 1));
+    box.addEventListener('mouseenter', () => { paused = true; });
+    box.addEventListener('mouseleave', () => { paused = false; });
+
+    if (slides.length > 1) {
+      setInterval(() => {
+        if (!paused && box.offsetParent !== null) show(current + 1);
+      }, 5500);
+    }
+  });
+}
+
 /* ---------------- Bootstrap ---------------- */
 function init() {
   initTheme();
   initTabs();
   initWhitelistForm();
   initAdminPanel();
+  initBannerSlideshow();
 
   // Metro Renderer
   metroRenderer = new MetroMapRenderer($('metro-svg'), $('metro-viewport'), {

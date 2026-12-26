@@ -332,13 +332,37 @@ export class MetroMapRenderer {
     this.render();
   }
 
+  _getSegmentStats(idA, idB, route) {
+    const segs = this.data.segments;
+    const hit = segs?.[`${idA}|${idB}`] || segs?.[`${idB}|${idA}`];
+    if (hit && hit.sec > 0) {
+      return {
+        dist: hit.dist || 0,
+        sec: hit.sec,
+        speed: hit.speed || 42,
+        dwell: hit.dwell ?? 20
+      };
+    }
+    const sa = this.stationMap.get(idA);
+    const sb = this.stationMap.get(idB);
+    const isTram = route?.number === 'Т1' || /трамв/i.test(route?.name || '');
+    const dist = (sa && sb)
+      ? Math.max(120, Math.round(Math.hypot((sb.x || 0) - (sa.x || 0), (sb.z || 0) - (sa.z || 0)) * 1.12))
+      : 550;
+    const vmax = (isTram ? 40 : 60) / 3.6;
+    const sec = Math.max(20, Math.round((dist / vmax) + vmax));
+    const speed = Math.round((dist / sec) * 3.6);
+    return { dist, sec, speed, dwell: isTram ? 15 : 20 };
+  }
+
   findRoute(fromId, toId) {
     if (!fromId || !toId || fromId === toId) return null;
 
+    const TRANSFER_SEC = 45;
     const adj = new Map();
-    const addEdge = (u, v, cost, type, route) => {
+    const addEdge = (u, v, cost, type, route, meta = null) => {
       if (!adj.has(u)) adj.set(u, []);
-      adj.get(u).push({ to: v, cost, type, route });
+      adj.get(u).push({ to: v, cost, type, route, meta });
     };
 
     for (const r of this.data.routes || []) {
@@ -346,8 +370,10 @@ export class MetroMapRenderer {
       for (let i = 0; i < ids.length - 1; i++) {
         const a = `${ids[i]}|${r.id}`;
         const b = `${ids[i + 1]}|${r.id}`;
-        addEdge(a, b, 1, 'ride', r);
-        addEdge(b, a, 1, 'ride', r);
+        const st = this._getSegmentStats(ids[i], ids[i + 1], r);
+        const edgeCost = st.sec + st.dwell;
+        addEdge(a, b, edgeCost, 'ride', r, st);
+        addEdge(b, a, edgeCost, 'ride', r, st);
       }
     }
 
@@ -359,8 +385,8 @@ export class MetroMapRenderer {
       for (let i = 0; i < nodes.length; i++) {
         for (let j = i + 1; j < nodes.length; j++) {
           if (nodes[i] !== nodes[j]) {
-            addEdge(nodes[i], nodes[j], 3.5, 'transfer', null);
-            addEdge(nodes[j], nodes[i], 3.5, 'transfer', null);
+            addEdge(nodes[i], nodes[j], TRANSFER_SEC + 25, 'transfer', null, { sec: TRANSFER_SEC, dist: 0 });
+            addEdge(nodes[j], nodes[i], TRANSFER_SEC + 25, 'transfer', null, { sec: TRANSFER_SEC, dist: 0 });
           }
         }
       }
@@ -370,11 +396,24 @@ export class MetroMapRenderer {
     const endSt = this.stationMap.get(toId);
     if (!startSt || !endSt) return null;
 
+    const startHubIdx = this.hubOfStation.get(fromId);
+    const endHubIdx = this.hubOfStation.get(toId);
+    if (startHubIdx !== undefined && startHubIdx === endHubIdx) {
+      return {
+        steps: [],
+        stops: 0,
+        transfers: 1,
+        totalSeconds: TRANSFER_SEC,
+        totalDistance: 0,
+        sameHub: true
+      };
+    }
+
     const dist = new Map();
     const prev = new Map();
     const queue = [];
 
-    const startHub = this.hubGroups[this.hubOfStation.get(fromId)] || [startSt];
+    const startHub = this.hubGroups[startHubIdx] || [startSt];
     for (const st of startHub) {
       for (const r of st.routes) {
         const k = `${st.id}|${r.id}`;
@@ -383,7 +422,6 @@ export class MetroMapRenderer {
       }
     }
 
-    const endHubIdx = this.hubOfStation.get(toId);
     let bestEnd = null;
     let bestDist = Infinity;
 
@@ -424,25 +462,32 @@ export class MetroMapRenderer {
     const edges = new Set();
     let stops = 0;
     let transfers = 0;
+    let totalSeconds = 0;
+    let totalDistance = 0;
 
-    for (const s of steps) {
+    steps.forEach((s, idx) => {
       const [aId] = s.from.split('|');
       const [bId] = s.to.split('|');
       stationIds.add(aId);
       stationIds.add(bId);
       if (s.edge.type === 'ride') {
         stops++;
+        const m = s.edge.meta || { dist: 0, sec: 45, dwell: 20 };
+        totalDistance += m.dist || 0;
+        const nextIsRide = steps[idx + 1]?.edge?.type === 'ride';
+        totalSeconds += (m.sec || 45) + (nextIsRide ? (m.dwell ?? 20) : 0);
         edges.add(`${s.edge.route.id}:${aId}-${bId}`);
         edges.add(`${s.edge.route.id}:${bId}-${aId}`);
       } else {
         transfers++;
+        totalSeconds += s.edge.meta?.sec || TRANSFER_SEC;
       }
-    }
+    });
 
     this.activeLineId = null;
     this.highlightedPath = { stationIds, edges };
     this.render();
-    return { stops, transfers, steps };
+    return { stops, transfers, steps, totalSeconds, totalDistance, sameHub: false };
   }
 
   render() {

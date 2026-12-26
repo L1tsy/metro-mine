@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -88,7 +88,12 @@
         <!-- Floating Route Planner & Legend Sidebar -->
         <aside class="map-sidebar" id="metro-sidebar">
           <div class="sidebar-card planner-card">
-            <img class="train-banner" src="metro-train.webp" alt="" width="2172" height="724" />
+            <div class="train-banner train-slideshow" data-slideshow aria-label="Скриншоты сервера Metro Mine">
+              <img class="slide-img active" src="gallery/01-depot-vysotovo.webp" alt="ТЧ-3 «Высотово»" width="960" height="340" />
+              <div class="slide-gradient"></div>
+              <span class="slide-caption">ТЧ-3 «Высотово»</span>
+              <div class="slide-dots" aria-hidden="true"></div>
+            </div>
             <div class="planner-body">
               <div class="card-header-row">
                 <h2>Маршрут</h2>
@@ -280,7 +285,12 @@
     <section class="tab-panel" id="tab-whitelist" role="tabpanel" aria-labelledby="nav-whitelist">
       <div class="page-wrap narrow">
         <div class="info-card form-card">
-          <img class="train-banner" src="metro-train.webp" alt="" width="2172" height="724" />
+          <div class="train-banner train-slideshow" data-slideshow aria-label="Скриншоты сервера Metro Mine">
+            <img class="slide-img active" src="gallery/01-depot-vysotovo.webp" alt="ТЧ-3 «Высотово»" width="960" height="340" />
+            <div class="slide-gradient"></div>
+            <span class="slide-caption">ТЧ-3 «Высотово»</span>
+            <div class="slide-dots" aria-hidden="true"></div>
+          </div>
           <div class="hero-tag">Регистрация на сервере</div>
           <h2>Заявка в вайтлист</h2>
           <p class="hero-desc">Введи ник точно как в Minecraft. После проверки администратор добавит тебя в вайтлист.</p>
@@ -377,6 +387,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
 </body>
 </html>
