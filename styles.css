@@ -1201,13 +1201,127 @@ body {
 
 .hidden { display: none !important; }
 
-/* Responsive */
+/* Responsive (Tablets & Phones — clean 2-row header, zero overflow!) */
 @media (max-width: 900px) {
-  .topbar { padding: 0 12px; }
+  .topbar {
+    height: auto;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .topbar-left {
+    display: contents;
+  }
+  .brand {
+    order: 1;
+  }
+  .topbar-right {
+    order: 2;
+    gap: 8px;
+  }
+  .nav-tabs {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    padding: 3px;
+  }
+  .nav-tab {
+    justify-content: center;
+    padding: 7px 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .tab-dot { display: none; }
   .brand-sub { display: none; }
-  .map-layout { flex-direction: column-reverse; }
-  .map-sidebar { width: 100%; height: 42%; border-right: none; border-top: 1px solid var(--border); }
-  .hero-banner { grid-template-columns: 1fr; }
+  .status-pill {
+    padding: 5px 9px;
+    font-size: 11.5px;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  /* Mobile Metro Map: generous 58vh map on top, clean scrollable route/lines cards below */
+  #tab-metro.active {
+    overflow-y: auto;
+  }
+  .map-layout {
+    flex-direction: column-reverse;
+    height: auto;
+    min-height: 100%;
+  }
+  .map-viewport {
+    height: 58vh;
+    min-height: 340px;
+    flex: none;
+  }
+  .map-sidebar {
+    width: 100%;
+    height: auto;
+    border-right: none;
+    border-top: 1px solid var(--border);
+    padding: 12px;
+    overflow: visible;
+  }
+  .era-switcher {
+    top: 8px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    max-width: calc(100% - 16px);
+  }
+  .era-btn {
+    font-size: 11px;
+    padding: 5px 8px;
+    white-space: nowrap;
+  }
+  .era-2003-top {
+    font-size: 11px;
+    padding: 6px 10px;
+  }
+  .era-2003-en, .era-2003-footer {
+    display: none;
+  }
+  .station-popover {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+  }
+
+  /* Mobile World Map Toolbar */
+  .chunks-toolbar {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .chunks-stats {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .mode-pills {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .mode-pills .era-btn {
+    text-align: center;
+  }
+  .stat-chip {
+    display: none;
+  }
+  .iso-hint-bar {
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 12px;
+  }
+
+  .hero-banner { grid-template-columns: 1fr; padding: 18px; }
+  .hero-banner h1 { font-size: 22px; }
   .cards-grid { grid-template-columns: 1fr; }
   .form-row-2 { grid-template-columns: 1fr; }
+  .page-wrap { padding: 16px 12px 48px; }
 }

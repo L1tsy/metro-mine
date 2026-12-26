@@ -17,7 +17,8 @@ let currentMetroData = DEMO_METRO_DATA;
 let currentConfig = {
   server_name: 'Metro Mine',
   radmin_ip: '26.88.179.150:25565',
-  radmin_network: 'Metro Mine',
+  radmin_network: 'MetroMine MTR',
+  radmin_password: '123123',
   mc_version: '1.20.1 (Fabric)',
   mods_url: '',
   resourcepacks_url: '',
@@ -275,7 +276,8 @@ async function loadServerState() {
   if (byKey.config?.payload) {
     currentConfig = { ...currentConfig, ...byKey.config.payload };
     $('server-ip-text').textContent = currentConfig.radmin_ip || '26.88.179.150:25565';
-    $('radmin-net-name').textContent = currentConfig.radmin_network || 'Metro Mine';
+    $('radmin-net-name').textContent = currentConfig.radmin_network || 'MetroMine MTR';
+    if ($('radmin-pass-name')) $('radmin-pass-name').textContent = currentConfig.radmin_password || '123123';
     $('mc-ver-name').textContent = currentConfig.mc_version || '1.20.1 (Fabric)';
 
     const { sq: sqUrl, bm: bmUrl } = getMapUrls();

@@ -72,7 +72,7 @@ const ERA_LAYOUTS = {
     'горный сити':             { x:  380, y:  310, dir: 'T' },
 
     // Синяя линия (3): Коммуна -> Коминтерновская -> идеально ПРЯМАЯ 45° диагональ до Высотово
-    'коммуна':                 { x: -480, y:  100, dir: 'T' },
+    'коммуна':                 { x: -480, y:  100, dir: 'B' },
     'ленинский парк':          { x: -195, y:  245, dir: 'BL' },
     'гвардейская':             { x:  -50, y:  310, dir: 'B' },
 
@@ -82,17 +82,17 @@ const ERA_LAYOUTS = {
 
   // 2003 КЛАССИКА: компактная вертикально-горизонтальная схема с ровными столбцами станций (как на фото 2003 года!)
   '2003': {
-    // Зелёная линия (2): вертикальный нижний хвост -> 45° центр -> вертикальный верхний радиус (классика 2003!)
+    // Зелёная линия (2): вертикальный нижний хвост -> идеально ровная 45° диагональ Полянка(-120,-80)->Речная(20,-220) -> вертикальный столбец!
     'кировская':               { x: -320, y:  280, dir: 'L' },
     'красное поле':            { x: -320, y:  210, dir: 'L' },
     'коминтерновская':         { x: -320, y:  120, dir: 'TL' },
     'проспект независимости':  { x: -220, y:   20, dir: 'TL' },
     'полянка':                 { x: -120, y:  -80, dir: 'TL' },
-    'речная':                  { x:   60, y: -220, dir: 'L' },
-    'горняк':                  { x:   60, y: -290, dir: 'L' },
-    'островная':               { x:   60, y: -360, dir: 'L' },
-    'проспект дружбы':         { x:   60, y: -430, dir: 'L' },
-    'приморская':              { x:   60, y: -500, dir: 'L' },
+    'речная':                  { x:   20, y: -220, dir: 'L' },
+    'горняк':                  { x:   20, y: -290, dir: 'L' },
+    'островная':               { x:   20, y: -360, dir: 'L' },
+    'проспект дружбы':         { x:   20, y: -430, dir: 'L' },
+    'приморская':              { x:   20, y: -500, dir: 'L' },
 
     // Красная линия (1): строго горизонтальный верх -> строго вертикальный центр -> строго горизонтальный восток
     'дачная':                  { x:    0, y:  -80, dir: 'T' },
@@ -105,7 +105,7 @@ const ERA_LAYOUTS = {
     'горный сити':             { x:  380, y:  260, dir: 'T' },
 
     // Синяя линия (3)
-    'коммуна':                 { x: -450, y:  120, dir: 'T' },
+    'коммуна':                 { x: -450, y:  120, dir: 'B' },
     'ленинский парк':          { x: -180, y:  260, dir: 'B' },
     'гвардейская':             { x:  -30, y:  260, dir: 'B' },
 
@@ -138,7 +138,7 @@ const ERA_LAYOUTS = {
     'горный сити':             { x:  450, y:  270, dir: 'T' },
 
     // Синяя линия (3)
-    'коммуна':                 { x: -490, y:  100, dir: 'T' },
+    'коммуна':                 { x: -490, y:  100, dir: 'B' },
     'ленинский парк':          { x: -170, y:  270, dir: 'B' },
     'гвардейская':             { x:  -10, y:  270, dir: 'B' },
 
@@ -183,7 +183,8 @@ function polylineToPath(poly, cornerRadius = 34) {
       d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
       continue;
     }
-    const r = Math.min(cornerRadius, len1 * 0.48, len2 * 0.48);
+    const maxR = p1.isStation ? 4 : cornerRadius;
+    const r = Math.min(maxR, len1 * 0.48, len2 * 0.48);
     const sx = p1.x + (v1x / len1) * r, sy = p1.y + (v1y / len1) * r;
     const ex = p1.x + (v2x / len2) * r, ey = p1.y + (v2y / len2) * r;
     d += ` L ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
@@ -495,14 +496,16 @@ export class MetroMapRenderer {
       const isLineActive = !hasDim || this.activeLineId === route.id;
       const baseOpacity = this.highlightedPath ? 0.15 : (isLineActive ? 1 : 0.15);
 
-      // Build ONE continuous polyline for the entire line so corners curve seamlessly!
-      const fullPoly = [{ x: stPts[0].sx, y: stPts[0].sy }];
+      // Build ONE continuous polyline for the entire line (mark stations so lines pass DEAD CENTER through transfers!)
+      const fullPoly = [{ x: stPts[0].sx, y: stPts[0].sy, isStation: true }];
       for (let i = 0; i < stPts.length - 1; i++) {
         const seg = connectStations(
           { x: stPts[i].sx, y: stPts[i].sy },
           { x: stPts[i + 1].sx, y: stPts[i + 1].sy }
         );
-        for (let k = 1; k < seg.length; k++) fullPoly.push(seg[k]);
+        for (let k = 1; k < seg.length; k++) {
+          fullPoly.push({ ...seg[k], isStation: k === seg.length - 1 });
+        }
       }
 
       const d = polylineToPath(fullPoly, cornerR);
@@ -819,14 +822,17 @@ export class MetroMapRenderer {
   fitToView() {
     const rect = this.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    const isMobile = window.innerWidth <= 768;
+    const topSafe = isMobile ? 54 : (this.eraStyle === '2003' ? 22 : 0);
+    const availH = Math.max(120, rect.height - topSafe);
     const bw = this.bounds.maxX - this.bounds.minX;
     const bh = this.bounds.maxY - this.bounds.minY;
-    const scale = Math.min(rect.width / bw, rect.height / bh) * 0.88;
+    const scale = Math.min(rect.width / bw, availH / bh) * (isMobile ? 0.90 : 0.88);
     const cx = (this.bounds.minX + this.bounds.maxX) / 2;
     const cy = (this.bounds.minY + this.bounds.maxY) / 2;
-    this.view.scale = Math.max(0.25, Math.min(2.5, scale));
+    this.view.scale = Math.max(0.2, Math.min(2.5, scale));
     this.view.x = rect.width / 2 - cx * this.view.scale;
-    this.view.y = rect.height / 2 - cy * this.view.scale + (this.eraStyle === '2003' ? 14 : 0);
+    this.view.y = topSafe + availH / 2 - cy * this.view.scale;
     this._applyTransform();
   }
 
