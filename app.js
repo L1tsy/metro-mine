@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm';
-import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=7';
+import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=8';
 import { ChunksMapRenderer } from './chunks-map.js?v=4';
 
 // Public Supabase credentials (publishable key — RLS protects all writes/admin tables)
