@@ -91,6 +91,14 @@ body {
   user-select: none;
 }
 
+.metro-m-img {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 3px 10px rgba(13, 43, 107, 0.28);
+}
+
 .metro-m {
   width: 34px;
   height: 34px;
