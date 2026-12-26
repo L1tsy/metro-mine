@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Metro Mine — Схема метро и портал сервера</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Transit Header -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="brand-home">
+        <div class="metro-m" aria-hidden="true">M</div>
+        <div class="brand-text">
+          <span class="brand-title">Metro Mine</span>
+          <span class="brand-sub">Fabric 1.20.1 · MTR 4</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="metro" role="tab" aria-selected="true">
+          <span class="tab-dot"></span>Схема метро
+        </button>
+        <button class="nav-tab" data-tab="chunks" role="tab" aria-selected="false">
+          Карта чанков
+        </button>
+        <button class="nav-tab" data-tab="connect" role="tab" aria-selected="false">
+          Подключение
+        </button>
+        <button class="nav-tab" data-tab="whitelist" role="tab" aria-selected="false">
+          Вайтлист
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="header-status" title="Статус сервера Minecraft">
+        <span class="status-dot offline" id="status-dot"></span>
+        <span id="status-text">Оффлайн</span>
+        <span class="status-players" id="status-players"></span>
+      </div>
+
+      <button class="icon-btn" id="theme-toggle" title="Переключить тему (Светлая / Тёмная)" aria-label="Переключить тему">
+        <svg id="theme-icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+        <svg id="theme-icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="display:none">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+
+      <button class="icon-btn admin-trigger" id="open-admin-btn" title="Админ-панель">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- TAB 1: METRO MAP (MOSCOW 2015 STYLE) -->
+    <section class="tab-panel active" id="tab-metro">
+      <div class="map-layout">
+        <!-- Floating Route Planner & Legend Sidebar -->
+        <aside class="map-sidebar" id="metro-sidebar">
+          <div class="sidebar-card">
+            <div class="card-header-row">
+              <h2>Маршрут</h2>
+              <span class="sync-badge" id="mtr-sync-badge">Демо-схема</span>
+            </div>
+
+            <div class="route-inputs">
+              <div class="input-with-dot">
+                <span class="route-pin pin-a">A</span>
+                <select id="route-from" aria-label="Станция отправления">
+                  <option value="">Откуда…</option>
+                </select>
+              </div>
+              <button class="swap-btn" id="route-swap" title="Поменять местами" aria-label="Поменять местами">⇅</button>
+              <div class="input-with-dot">
+                <span class="route-pin pin-b">B</span>
+                <select id="route-to" aria-label="Станция назначения">
+                  <option value="">Куда…</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="route-actions">
+              <button class="btn btn-primary" id="route-find-btn">Построить маршрут</button>
+              <button class="btn btn-ghost" id="route-clear-btn">Сбросить</button>
+            </div>
+
+            <div class="route-result hidden" id="route-result"></div>
+          </div>
+
+          <div class="sidebar-card lines-card">
+            <div class="card-header-row">
+              <h2>Линии метро</h2>
+              <button class="link-btn" id="lines-show-all">Все</button>
+            </div>
+            <div class="lines-list" id="lines-list"></div>
+          </div>
+        </aside>
+
+        <!-- Interactive SVG Metro Map Canvas -->
+        <div class="map-viewport" id="metro-viewport">
+          <!-- Era Style Switcher (2003 / 2015 Birman / 2020) -->
+          <div class="era-switcher" role="group" aria-label="Стиль схемы метро">
+            <button class="era-btn" data-era="2003">2003 Классика</button>
+            <button class="era-btn active" data-era="2015">2015 Бирман</button>
+            <button class="era-btn" data-era="2020">2020 Модерн</button>
+          </div>
+
+          <svg id="metro-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+
+          <!-- Zoom & Reset Controls -->
+          <div class="map-controls">
+            <button class="map-ctrl-btn" id="metro-zoom-in" title="Приблизить">+</button>
+            <button class="map-ctrl-btn" id="metro-zoom-out" title="Отдалить">−</button>
+            <button class="map-ctrl-btn" id="metro-zoom-fit" title="Вписать схему">⌖</button>
+          </div>
+
+          <!-- Station Info Popover -->
+          <div class="station-popover hidden" id="station-popover">
+            <button class="popover-close" id="popover-close">×</button>
+            <div class="popover-title" id="popover-title"></div>
+            <div class="popover-lines" id="popover-lines"></div>
+            <div class="popover-coords" id="popover-coords"></div>
+            <div class="popover-actions">
+              <button class="btn btn-sm btn-primary" id="popover-set-from">Отсюда (A)</button>
+              <button class="btn btn-sm btn-secondary" id="popover-set-to">Сюда (B)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: REAL MINECRAFT WORLD MAP (SQUAREMAP) + OFFLINE CHUNKS -->
+    <section class="tab-panel" id="tab-chunks">
+      <div class="chunks-layout">
+        <div class="chunks-toolbar">
+          <div class="chunks-stats">
+            <div class="mode-pills">
+              <button class="era-btn active" id="world-mode-live">Вид сверху</button>
+              <button class="era-btn" id="world-mode-iso">Изометрия 3D</button>
+              <button class="era-btn" id="world-mode-chunks">Чанки и рельсы</button>
+            </div>
+            <span class="stat-chip" id="chunks-stat-1">Чанков: <strong id="chunks-count">0</strong></span>
+            <span class="stat-chip" id="chunks-stat-2">Координаты: <strong id="chunks-cursor">X: 0, Z: 0</strong></span>
+          </div>
+          <div class="chunks-toggles" id="chunks-canvas-tools" style="display:none">
+            <label class="toggle-check">
+              <input type="checkbox" id="chunks-show-metro" checked />
+              <span>Метро и рельсы</span>
+            </label>
+            <label class="toggle-check">
+              <input type="checkbox" id="chunks-show-grid" checked />
+              <span>Сетка регионов</span>
+            </label>
+            <button class="btn btn-sm btn-secondary" id="chunks-reset-view">Центр (0, 0)</button>
+          </div>
+          <div class="chunks-toggles" id="world-live-tools">
+            <a class="btn btn-sm btn-secondary" id="squaremap-open-ext" href="http://localhost:8081" target="_blank" rel="noopener">Открыть в отдельной вкладке ↗</a>
+          </div>
+        </div>
+
+        <!-- Live Real Minecraft Surface Map (Squaremap 8081) -->
+        <div class="chunks-viewport" id="world-live-viewport">
+          <iframe id="squaremap-iframe" src="http://localhost:8081" title="Карта мира сверху (Squaremap)" style="width:100%;height:100%;border:none;background:var(--map-bg);"></iframe>
+        </div>
+
+        <!-- Live Isometric / 3D Map (BlueMap 8082) -->
+        <div class="chunks-viewport hidden" id="world-iso-viewport">
+          <iframe id="bluemap-iframe" src="http://localhost:8082" title="Изометрическая 3D-карта мира (BlueMap)" allow="pointer-lock; fullscreen" allowfullscreen style="width:100%;height:100%;border:none;background:var(--map-bg);"></iframe>
+        </div>
+
+        <!-- Offline Chunks + 688 Real MTR Rails Canvas -->
+        <div class="chunks-viewport hidden" id="chunks-viewport">
+          <canvas id="chunks-canvas"></canvas>
+          <div class="map-controls">
+            <button class="map-ctrl-btn" id="chunks-zoom-in">+</button>
+            <button class="map-ctrl-btn" id="chunks-zoom-out">−</button>
+            <button class="map-ctrl-btn" id="chunks-zoom-fit">⌖</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: CONNECT & MODS GUIDE -->
+    <section class="tab-panel" id="tab-connect">
+      <div class="page-wrap">
+        <div class="hero-banner">
+          <div>
+            <div class="hero-tag">Fabric 1.20.1 · MTR 4.0.3</div>
+            <h1>Как подключиться к <span class="accent">Metro Mine</span></h1>
+            <p class="hero-desc">
+              Приватный сервер со своей сетью метро, российскими и лондонскими поездами, декором и единой интерактивной схемой.
+            </p>
+          </div>
+
+          <div class="ip-box">
+            <div class="ip-label">IP сервера (Radmin VPN)</div>
+            <div class="ip-row">
+              <code id="server-ip-text">26.88.179.150:25565</code>
+              <button class="btn btn-primary btn-sm" id="copy-ip-btn">Скопировать</button>
+            </div>
+            <div class="ip-meta" id="connect-status-meta">Проверка статуса сервера…</div>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <div class="info-card">
+            <div class="step-num">01</div>
+            <h3>Установи сборку модов</h3>
+            <p>Нужен <strong>Minecraft 1.20.1</strong> с загрузчиком <strong>Fabric</strong>. Скачай архив модов и ресурспаки поездов (MTR 4 + Russian Metro Addon).</p>
+            <div class="download-buttons">
+              <a class="btn btn-primary" id="mods-download-link" href="#" target="_blank" rel="noopener">Скачать моды</a>
+              <a class="btn btn-secondary" id="rp-download-link" href="#" target="_blank" rel="noopener">Ресурспаки (5.8 ГБ)</a>
+            </div>
+            <p class="card-hint" id="downloads-hint"></p>
+          </div>
+
+          <div class="info-card">
+            <div class="step-num">02</div>
+            <h3>Подключись к Radmin VPN</h3>
+            <p>Установи <strong>Radmin VPN</strong> и зайди в нашу игровую сеть. После подключения скопируй IP выше и добавь сервер в Minecraft.</p>
+            <div class="kv-box">
+              <div><span>Сеть Radmin:</span> <strong id="radmin-net-name">Metro Mine</strong></div>
+              <div><span>Версия игры:</span> <strong id="mc-ver-name">1.20.1 (Fabric)</strong></div>
+            </div>
+          </div>
+
+          <div class="info-card">
+            <div class="step-num">03</div>
+            <h3>Получи доступ в вайтлист</h3>
+            <p>Сервер закрыт вайтлистом от гриферов. Оставь заявку с игровым ником — админ одобрит её, и можно заходить!</p>
+            <button class="btn btn-primary" id="goto-whitelist-btn">Подать заявку в вайтлист →</button>
+          </div>
+        </div>
+
+        <div class="info-card players-card" id="online-players-card">
+          <h3>Сейчас на сервере</h3>
+          <div id="online-players-list" class="players-chips">Сервер сейчас оффлайн</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: WHITELIST FORM -->
+    <section class="tab-panel" id="tab-whitelist">
+      <div class="page-wrap narrow">
+        <div class="info-card form-card">
+          <div class="hero-tag">Регистрация на сервере</div>
+          <h2>Заявка в вайтлист</h2>
+          <p class="hero-desc">Укажи свой точный ник в Minecraft (латиница, цифры и <code>_</code>). После проверки админ добавит тебя в вайтлист.</p>
+
+          <form id="whitelist-form" class="wl-form">
+            <div class="form-group">
+              <label for="wl-username">Ник в Minecraft *</label>
+              <input type="text" id="wl-username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_]+" placeholder="Например: Litsy_MC" autocomplete="off" />
+            </div>
+
+            <div class="form-group">
+              <label for="wl-contact">Telegram или Discord (необязательно)</label>
+              <input type="text" id="wl-contact" maxlength="100" placeholder="@username" autocomplete="off" />
+            </div>
+
+            <div class="form-group">
+              <label for="wl-note">Комментарий / от кого пришёл (необязательно)</label>
+              <textarea id="wl-note" rows="3" maxlength="300" placeholder="Кто позвал или что хочешь построить…"></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg" id="wl-submit-btn">Отправить заявку</button>
+            <div class="form-feedback hidden" id="wl-feedback"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ADMIN MODAL (SUPABASE AUTH) -->
+  <div class="modal-backdrop hidden" id="admin-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>Админ-панель Metro Mine</h2>
+        <button class="popover-close" id="admin-close-btn">×</button>
+      </div>
+
+      <!-- Login View -->
+      <div id="admin-login-view">
+        <p class="hero-desc">Войди под учётной записью администратора Supabase, чтобы управлять заявками и ссылками.</p>
+        <form id="admin-login-form" class="wl-form">
+          <div class="form-group">
+            <label for="admin-email">Email</label>
+            <input type="email" id="admin-email" required placeholder="admin@example.com" />
+          </div>
+          <div class="form-group">
+            <label for="admin-password">Пароль</label>
+            <input type="password" id="admin-password" required placeholder="••••••••" />
+          </div>
+          <button type="submit" class="btn btn-primary">Войти</button>
+          <div class="form-feedback hidden" id="admin-login-error"></div>
+        </form>
+      </div>
+
+      <!-- Dashboard View -->
+      <div id="admin-dashboard-view" class="hidden">
+        <div class="admin-bar">
+          <span id="admin-user-email" class="admin-email"></span>
+          <div class="admin-bar-actions">
+            <button class="btn btn-sm btn-secondary" id="admin-refresh-btn">Обновить</button>
+            <button class="btn btn-sm btn-ghost" id="admin-logout-btn">Выйти</button>
+          </div>
+        </div>
+
+        <h3 class="admin-section-title">Заявки в вайтлист</h3>
+        <div id="admin-requests-list" class="admin-requests"></div>
+
+        <h3 class="admin-section-title">Настройки портала</h3>
+        <form id="admin-config-form" class="wl-form compact">
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cfg-ip">IP сервера</label>
+              <input type="text" id="cfg-ip" placeholder="26.88.179.150:25565" />
+            </div>
+            <div class="form-group">
+              <label for="cfg-radmin">Название сети Radmin</label>
+              <input type="text" id="cfg-radmin" placeholder="Metro Mine" />
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cfg-mods-url">Ссылка на моды</label>
+              <input type="url" id="cfg-mods-url" placeholder="https://..." />
+            </div>
+            <div class="form-group">
+              <label for="cfg-rp-url">Ссылка на ресурспаки</label>
+              <input type="url" id="cfg-rp-url" placeholder="https://..." />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки</button>
+          <span class="inline-status" id="cfg-save-status"></span>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

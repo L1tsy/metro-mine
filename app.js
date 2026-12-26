@@ -1,0 +1,586 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm';
+import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js';
+import { ChunksMapRenderer } from './chunks-map.js';
+
+// Public Supabase credentials (publishable key — RLS protects all writes/admin tables)
+const SUPABASE_URL = 'https://efiwcnouyiejzqvcbvop.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_HHR3LAL5tJa65VVrZdmdig_Z9-dKypb';
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+// DOM Helpers
+const $ = (id) => document.getElementById(id);
+
+let metroRenderer = null;
+let chunksRenderer = null;
+let currentMetroData = DEMO_METRO_DATA;
+let currentConfig = {
+  server_name: 'Metro Mine',
+  radmin_ip: '26.88.179.150:25565',
+  radmin_network: 'Metro Mine',
+  mc_version: '1.20.1 (Fabric)',
+  mods_url: '',
+  resourcepacks_url: ''
+};
+let selectedStationForPopover = null;
+
+/* ---------------- Theme Management ---------------- */
+function initTheme() {
+  const saved = localStorage.getItem('metro-mine-theme') || 'light';
+  applyTheme(saved);
+  $('theme-toggle').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    localStorage.setItem('metro-mine-theme', next);
+  });
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  $('theme-icon-sun').style.display = theme === 'dark' ? 'none' : 'block';
+  $('theme-icon-moon').style.display = theme === 'dark' ? 'block' : 'none';
+  chunksRenderer?.render();
+}
+
+/* ---------------- Tab Navigation ---------------- */
+function switchTab(tabName) {
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    const active = btn.dataset.tab === tabName;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  document.querySelectorAll('.tab-panel').forEach(panel => {
+    panel.classList.toggle('active', panel.id === `tab-${tabName}`);
+  });
+  if (tabName === 'metro') {
+    setTimeout(() => metroRenderer?.fitToView(), 30);
+  } else if (tabName === 'chunks') {
+    setTimeout(() => chunksRenderer?.resize(), 30);
+  }
+}
+
+function initTabs() {
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  $('brand-home').addEventListener('click', () => switchTab('metro'));
+  $('goto-whitelist-btn').addEventListener('click', () => switchTab('whitelist'));
+}
+
+/* ---------------- Metro Map UI & Route Planner ---------------- */
+function populateMetroUI(data) {
+  currentMetroData = data;
+  const stations = [...(data.stations || [])].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+
+  // Populate A/B selects
+  const fromSel = $('route-from');
+  const toSel = $('route-to');
+  const opts = '<option value="">Выберите станцию…</option>' +
+    stations.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+  fromSel.innerHTML = opts;
+  toSel.innerHTML = opts;
+
+  // Populate lines legend
+  const linesList = $('lines-list');
+  linesList.innerHTML = '';
+  for (const r of data.routes || []) {
+    const item = document.createElement('div');
+    item.className = 'line-item';
+    item.dataset.lineId = r.id;
+    item.innerHTML = `
+      <span class="line-swatch" style="background:${escapeHtml(r.color || '#E42313')}"></span>
+      <span>${escapeHtml(r.name)}</span>
+      <span class="line-count">${(r.stationIds || []).length}</span>
+    `;
+    item.addEventListener('click', () => {
+      metroRenderer.setActiveLine(r.id);
+      updateLineLegendState();
+    });
+    linesList.appendChild(item);
+  }
+
+  // Sync badge
+  const badge = $('mtr-sync-badge');
+  if (data.isDemo) {
+    badge.textContent = 'Демо-схема';
+  } else if (data.updatedAt) {
+    const dt = new Date(data.updatedAt);
+    badge.textContent = `Синк: ${dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  } else {
+    badge.textContent = 'MTR 4 · Оффлайн';
+  }
+}
+
+function updateLineLegendState() {
+  const active = metroRenderer.activeLineId;
+  document.querySelectorAll('.line-item').forEach(el => {
+    const id = el.dataset.lineId;
+    el.classList.toggle('active', active === id);
+    el.classList.toggle('dimmed', Boolean(active && active !== id));
+  });
+}
+
+function showStationPopover(station, group) {
+  selectedStationForPopover = station;
+  const names = [...new Set(group.map(s => s.name))].join(' / ');
+  $('popover-title').textContent = names;
+
+  const uniqueRoutes = [];
+  for (const st of group) {
+    for (const r of st.routes) {
+      if (!uniqueRoutes.some(x => x.id === r.id)) uniqueRoutes.push(r);
+    }
+  }
+  $('popover-lines').innerHTML = uniqueRoutes
+    .map(r => `<span class="popover-line-pill" style="background:${escapeHtml(r.color)}">${escapeHtml(r.name)}</span>`)
+    .join('');
+
+  $('popover-coords').textContent = `X: ${Math.round(station.x)}  ·  Z: ${Math.round(station.z)}`;
+  $('station-popover').classList.remove('hidden');
+}
+
+function runRouteSearch() {
+  const fromId = $('route-from').value;
+  const toId = $('route-to').value;
+  const resBox = $('route-result');
+
+  if (!fromId || !toId || fromId === toId) {
+    resBox.classList.remove('hidden');
+    resBox.innerHTML = '<div style="color:var(--text-muted)">Выбери две разные станции.</div>';
+    return;
+  }
+
+  const res = metroRenderer.findRoute(fromId, toId);
+  resBox.classList.remove('hidden');
+  if (!res) {
+    resBox.innerHTML = '<div style="color:var(--accent)">Маршрут между этими станциями не найден.</div>';
+    return;
+  }
+
+  // Group consecutive rides on the same line
+  const segments = [];
+  for (const step of res.steps) {
+    if (step.edge.type === 'ride') {
+      const [fromSid] = step.from.split('|');
+      const [toSid] = step.to.split('|');
+      const last = segments[segments.length - 1];
+      if (last && last.type === 'ride' && last.route.id === step.edge.route.id) {
+        last.toId = toSid;
+        last.stops++;
+      } else {
+        segments.push({ type: 'ride', route: step.edge.route, fromId: fromSid, toId: toSid, stops: 1 });
+      }
+    } else {
+      segments.push({ type: 'transfer', toId: step.to.split('|')[0] });
+    }
+  }
+
+  const stName = (id) => metroRenderer.stationMap.get(id)?.name || id;
+  let html = `
+    <div class="route-summary">
+      <span>🚇 Станций: ${res.stops}</span>
+      <span>🔄 Пересадок: ${res.transfers}</span>
+    </div>
+  `;
+  for (const seg of segments) {
+    if (seg.type === 'ride') {
+      html += `
+        <div class="route-step">
+          <span class="route-step-dot" style="background:${escapeHtml(seg.route.color)}"></span>
+          <div>
+            <strong>${escapeHtml(seg.route.name)}</strong><br/>
+            ${escapeHtml(stName(seg.fromId))} → ${escapeHtml(stName(seg.toId))} (${seg.stops} ост.)
+          </div>
+        </div>
+      `;
+    } else {
+      html += `
+        <div class="route-step" style="color:var(--text-muted)">
+          <span class="route-step-dot" style="background:var(--border)"></span>
+          <div>Пересадка на станции <strong>${escapeHtml(stName(seg.toId))}</strong></div>
+        </div>
+      `;
+    }
+  }
+  resBox.innerHTML = html;
+}
+
+/* ---------------- Supabase Data Loading ---------------- */
+async function loadServerState() {
+  const { data, error } = await supabase.from('server_state').select('key, payload, updated_at');
+  if (error || !data) {
+    console.warn('Supabase server_state load:', error?.message);
+    return;
+  }
+
+  const byKey = Object.fromEntries(data.map(r => [r.key, r]));
+
+  // 1. Server Status
+  if (byKey.status?.payload) {
+    const st = byKey.status.payload;
+    const isFresh = (Date.now() - new Date(byKey.status.updated_at).getTime()) < 3 * 60 * 1000;
+    const online = Boolean(st.online && isFresh);
+
+    $('status-dot').className = `status-dot ${online ? 'online' : 'offline'}`;
+    $('status-text').textContent = online ? 'Онлайн' : 'Оффлайн';
+    $('status-players').textContent = online ? `· ${st.players_online || 0}/${st.players_max || 20}` : '';
+
+    $('connect-status-meta').textContent = online
+      ? `Сервер онлайн · Игроков: ${st.players_online || 0}/${st.players_max || 20}`
+      : 'Сервер сейчас выключен (схема метро работает в оффлайн-режиме)';
+
+    const playersBox = $('online-players-list');
+    if (online && Array.isArray(st.player_list) && st.player_list.length > 0) {
+      playersBox.innerHTML = st.player_list.map(p => `<span class="player-chip">${escapeHtml(p)}</span>`).join('');
+    } else if (online) {
+      playersBox.textContent = 'Сейчас на сервере никого нет — заходи первым!';
+    } else {
+      playersBox.textContent = 'Сервер сейчас оффлайн';
+    }
+  }
+
+  // 2. Site Config (IP, links, optional public map URLs)
+  if (byKey.config?.payload) {
+    currentConfig = { ...currentConfig, ...byKey.config.payload };
+    $('server-ip-text').textContent = currentConfig.radmin_ip || '26.88.179.150:25565';
+    $('radmin-net-name').textContent = currentConfig.radmin_network || 'Metro Mine';
+    $('mc-ver-name').textContent = currentConfig.mc_version || '1.20.1 (Fabric)';
+
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const sqUrl = currentConfig.squaremap_url || (isLocal ? 'http://localhost:8081' : '');
+    const bmUrl = currentConfig.bluemap_url || (isLocal ? 'http://localhost:8082' : '');
+    if (sqUrl) $('squaremap-iframe').src = sqUrl;
+    if (bmUrl) $('bluemap-iframe').src = bmUrl;
+    if (!isLocal && !sqUrl && !bmUrl) {
+      // On GitHub Pages without a public map tunnel yet, default World tab to offline Chunks + 688 Rails
+      $('world-mode-chunks')?.click();
+    }
+
+    const modsLink = $('mods-download-link');
+    const rpLink = $('rp-download-link');
+    if (currentConfig.mods_url) {
+      modsLink.href = currentConfig.mods_url;
+      modsLink.classList.remove('disabled');
+    } else {
+      modsLink.href = '#';
+      modsLink.onclick = (e) => { e.preventDefault(); $('downloads-hint').textContent = 'Админ скоро добавит ссылку на архив модов.'; };
+    }
+    if (currentConfig.resourcepacks_url) {
+      rpLink.href = currentConfig.resourcepacks_url;
+    } else {
+      rpLink.href = '#';
+      rpLink.onclick = (e) => { e.preventDefault(); $('downloads-hint').textContent = 'Админ скоро добавит ссылку на ресурспаки.'; };
+    }
+  }
+
+  // 3. MTR Metro Data Snapshot (Supabase or local static mtr_data.json fallback)
+  let mtrPayload = byKey.mtr_map?.payload;
+  let mtrUpdated = byKey.mtr_map?.updated_at || null;
+  if (!mtrPayload || !mtrPayload.stations?.length) {
+    try {
+      const r = await fetch('./mtr_data.json');
+      if (r.ok) mtrPayload = await r.json();
+    } catch (_) {}
+  }
+  if (mtrPayload && mtrPayload.stations?.length) {
+    const mtr = {
+      ...mtrPayload,
+      isDemo: false,
+      updatedAt: mtrUpdated
+    };
+    metroRenderer.setData(mtr);
+    chunksRenderer.setMetroData(mtr);
+    populateMetroUI(mtr);
+  }
+
+  // 4. World Chunks Snapshot (Supabase or local static world_chunks.json fallback)
+  let chunksPayload = byKey.world_chunks?.payload;
+  if (!chunksPayload || (!chunksPayload.regions?.length && !chunksPayload.chunks?.length)) {
+    try {
+      const r = await fetch('./world_chunks.json');
+      if (r.ok) chunksPayload = await r.json();
+    } catch (_) {}
+  }
+  if (chunksPayload) {
+    chunksRenderer.setChunksData(chunksPayload);
+    $('chunks-count').textContent = chunksRenderer.chunks.length.toLocaleString('ru-RU');
+  }
+}
+
+/* ---------------- Whitelist Form ---------------- */
+function initWhitelistForm() {
+  const form = $('whitelist-form');
+  const fb = $('wl-feedback');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const mc_username = $('wl-username').value.trim();
+    const contact = $('wl-contact').value.trim() || null;
+    const note = $('wl-note').value.trim() || null;
+
+    const btn = $('wl-submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Отправка…';
+    fb.classList.add('hidden');
+
+    const { error } = await supabase.from('whitelist_requests').insert({
+      mc_username,
+      contact,
+      note
+    });
+
+    btn.disabled = false;
+    btn.textContent = 'Отправить заявку';
+    fb.classList.remove('hidden', 'ok', 'err');
+
+    if (error) {
+      fb.classList.add('err');
+      if (error.code === '23505') {
+        fb.textContent = `Ник «${mc_username}» уже есть в списке заявок или уже одобрен!`;
+      } else {
+        fb.textContent = `Ошибка: ${error.message}`;
+      }
+    } else {
+      fb.classList.add('ok');
+      fb.textContent = `Заявка для «${mc_username}» отправлена! Админ получит уведомление и добавит тебя в вайтлист.`;
+      form.reset();
+    }
+  });
+}
+
+/* ---------------- Admin Panel (Supabase Auth) ---------------- */
+function initAdminPanel() {
+  const modal = $('admin-modal');
+  $('open-admin-btn').addEventListener('click', async () => {
+    modal.classList.remove('hidden');
+    await refreshAdminSession();
+  });
+  $('admin-close-btn').addEventListener('click', () => modal.classList.add('hidden'));
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+
+  $('admin-login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errBox = $('admin-login-error');
+    errBox.classList.add('hidden');
+    const { error } = await supabase.auth.signInWithPassword({
+      email: $('admin-email').value.trim(),
+      password: $('admin-password').value
+    });
+    if (error) {
+      errBox.textContent = error.message;
+      errBox.className = 'form-feedback err';
+    } else {
+      await refreshAdminSession();
+    }
+  });
+
+  $('admin-logout-btn').addEventListener('click', async () => {
+    await supabase.auth.signOut();
+    await refreshAdminSession();
+  });
+
+  $('admin-refresh-btn').addEventListener('click', loadAdminRequests);
+
+  $('admin-config-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const updated = {
+      ...currentConfig,
+      radmin_ip: $('cfg-ip').value.trim(),
+      radmin_network: $('cfg-radmin').value.trim(),
+      mods_url: $('cfg-mods-url').value.trim(),
+      resourcepacks_url: $('cfg-rp-url').value.trim()
+    };
+    const { error } = await supabase.from('server_state').upsert({
+      key: 'config',
+      payload: updated,
+      updated_at: new Date().toISOString()
+    });
+    $('cfg-save-status').textContent = error ? `Ошибка: ${error.message}` : 'Сохранено!';
+    if (!error) await loadServerState();
+  });
+}
+
+async function refreshAdminSession() {
+  const { data: { session } } = await supabase.auth.getSession();
+  const loggedIn = Boolean(session);
+  $('admin-login-view').classList.toggle('hidden', loggedIn);
+  $('admin-dashboard-view').classList.toggle('hidden', !loggedIn);
+
+  if (loggedIn) {
+    $('admin-user-email').textContent = session.user.email;
+    $('cfg-ip').value = currentConfig.radmin_ip || '';
+    $('cfg-radmin').value = currentConfig.radmin_network || '';
+    $('cfg-mods-url').value = currentConfig.mods_url || '';
+    $('cfg-rp-url').value = currentConfig.resourcepacks_url || '';
+    await loadAdminRequests();
+  }
+}
+
+async function loadAdminRequests() {
+  const box = $('admin-requests-list');
+  box.innerHTML = '<div style="color:var(--text-muted);font-size:13px">Загрузка…</div>';
+
+  const { data, error } = await supabase
+    .from('whitelist_requests')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(50);
+
+  if (error) {
+    box.innerHTML = `<div style="color:var(--accent);font-size:13px">Нет доступа (${escapeHtml(error.message)}). Убедись, что у аккаунта задана роль admin.</div>`;
+    return;
+  }
+
+  if (!data.length) {
+    box.innerHTML = '<div style="color:var(--text-muted);font-size:13px">Заявок пока нет.</div>';
+    return;
+  }
+
+  box.innerHTML = '';
+  for (const r of data) {
+    const row = document.createElement('div');
+    row.className = 'req-row';
+    const meta = [r.contact, r.note].filter(Boolean).join(' · ') || 'Без комментария';
+    row.innerHTML = `
+      <div class="req-info">
+        <span class="req-nick">${escapeHtml(r.mc_username)}</span>
+        <span class="req-meta">${escapeHtml(meta)}</span>
+      </div>
+      <div class="req-actions">
+        <span class="badge-status badge-${r.status}">${r.status}</span>
+        ${r.status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-act="approved">✓</button>` : ''}
+        ${r.status !== 'rejected' ? `<button class="btn btn-sm btn-ghost" data-act="rejected">✕</button>` : ''}
+      </div>
+    `;
+    row.querySelectorAll('button[data-act]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await supabase.from('whitelist_requests').update({
+          status: btn.dataset.act,
+          reviewed_at: new Date().toISOString()
+        }).eq('id', r.id);
+        await loadAdminRequests();
+      });
+    });
+    box.appendChild(row);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/* ---------------- Bootstrap ---------------- */
+function init() {
+  initTheme();
+  initTabs();
+  initWhitelistForm();
+  initAdminPanel();
+
+  // Metro Renderer
+  metroRenderer = new MetroMapRenderer($('metro-svg'), $('metro-viewport'), {
+    onStationClick: showStationPopover
+  });
+  metroRenderer.setData(DEMO_METRO_DATA);
+  populateMetroUI(DEMO_METRO_DATA);
+
+  // Era style switcher (2003 / 2015 / 2020)
+  const syncEraBtns = () => {
+    document.querySelectorAll('.era-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.era === metroRenderer.eraStyle);
+    });
+  };
+  syncEraBtns();
+  document.querySelectorAll('.era-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      metroRenderer.setEraStyle(btn.dataset.era);
+      syncEraBtns();
+    });
+  });
+
+  $('metro-zoom-in').addEventListener('click', () => metroRenderer.zoomBy(1.25));
+  $('metro-zoom-out').addEventListener('click', () => metroRenderer.zoomBy(0.8));
+  $('metro-zoom-fit').addEventListener('click', () => metroRenderer.fitToView());
+  $('lines-show-all').addEventListener('click', () => { metroRenderer.clearHighlight(); updateLineLegendState(); });
+  $('popover-close').addEventListener('click', () => $('station-popover').classList.add('hidden'));
+  $('popover-set-from').addEventListener('click', () => {
+    if (!selectedStationForPopover) return;
+    $('route-from').value = selectedStationForPopover.id;
+    $('station-popover').classList.add('hidden');
+  });
+  $('popover-set-to').addEventListener('click', () => {
+    if (!selectedStationForPopover) return;
+    $('route-to').value = selectedStationForPopover.id;
+    $('station-popover').classList.add('hidden');
+    if ($('route-from').value) runRouteSearch();
+  });
+
+  $('route-find-btn').addEventListener('click', runRouteSearch);
+  $('route-clear-btn').addEventListener('click', () => {
+    $('route-from').value = '';
+    $('route-to').value = '';
+    $('route-result').classList.add('hidden');
+    metroRenderer.clearHighlight();
+    updateLineLegendState();
+  });
+  $('route-swap').addEventListener('click', () => {
+    const tmp = $('route-from').value;
+    $('route-from').value = $('route-to').value;
+    $('route-to').value = tmp;
+    if ($('route-from').value && $('route-to').value) runRouteSearch();
+  });
+
+  // World map mode switcher (Top-down Squaremap vs Isometric 3D BlueMap vs Offline Chunks + 688 Rails)
+  const setWorldMode = (mode) => {
+    const isLive = mode === 'live';
+    const isIso = mode === 'iso';
+    const isChunks = mode === 'chunks';
+    $('world-mode-live').classList.toggle('active', isLive);
+    $('world-mode-iso').classList.toggle('active', isIso);
+    $('world-mode-chunks').classList.toggle('active', isChunks);
+    $('world-live-viewport').classList.toggle('hidden', !isLive);
+    $('world-iso-viewport').classList.toggle('hidden', !isIso);
+    $('chunks-viewport').classList.toggle('hidden', !isChunks);
+    $('world-live-tools').style.display = (isLive || isIso) ? 'flex' : 'none';
+    $('chunks-canvas-tools').style.display = isChunks ? 'flex' : 'none';
+    if (isLive) $('squaremap-open-ext').href = 'http://localhost:8081';
+    if (isIso) $('squaremap-open-ext').href = 'http://localhost:8082';
+    if (isChunks) setTimeout(() => chunksRenderer?.resize(), 30);
+  };
+  $('world-mode-live').addEventListener('click', () => setWorldMode('live'));
+  $('world-mode-iso').addEventListener('click', () => setWorldMode('iso'));
+  $('world-mode-chunks').addEventListener('click', () => setWorldMode('chunks'));
+
+  // Chunks Renderer
+  chunksRenderer = new ChunksMapRenderer($('chunks-canvas'), $('chunks-viewport'), (x, z) => {
+    $('chunks-cursor').textContent = `X: ${x}, Z: ${z}`;
+  });
+  chunksRenderer.setChunksData(null);
+  chunksRenderer.setMetroData(DEMO_METRO_DATA);
+  $('chunks-count').textContent = chunksRenderer.chunks.length.toLocaleString('ru-RU');
+
+  $('chunks-zoom-in').addEventListener('click', () => chunksRenderer.zoomBy(1.3));
+  $('chunks-zoom-out').addEventListener('click', () => chunksRenderer.zoomBy(0.75));
+  $('chunks-zoom-fit').addEventListener('click', () => chunksRenderer.fitToChunks());
+  $('chunks-reset-view').addEventListener('click', () => chunksRenderer.resetView());
+  $('chunks-show-metro').addEventListener('change', (e) => { chunksRenderer.showMetro = e.target.checked; chunksRenderer.render(); });
+  $('chunks-show-grid').addEventListener('change', (e) => { chunksRenderer.showGrid = e.target.checked; chunksRenderer.render(); });
+
+  // Copy IP button
+  $('copy-ip-btn').addEventListener('click', async () => {
+    const ip = $('server-ip-text').textContent.trim();
+    await navigator.clipboard.writeText(ip);
+    const btn = $('copy-ip-btn');
+    btn.textContent = 'Скопировано!';
+    setTimeout(() => { btn.textContent = 'Скопировать'; }, 1600);
+  });
+
+  // Load live/offline data from Supabase and refresh every 45s
+  loadServerState();
+  setInterval(loadServerState, 45000);
+}
+
+init();
