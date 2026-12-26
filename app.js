@@ -56,6 +56,22 @@ function applyTheme(theme) {
 }
 
 /* ---------------- Tab Navigation ---------------- */
+function ensureVisibleMapLoaded() {
+  const worldTabActive = $('tab-chunks')?.classList.contains('active');
+  if (!worldTabActive) return;
+  const { sq, bm } = getMapUrls();
+  if (activeWorldMode === 'live' && sq && sq !== loadedSqUrl) {
+    loadedSqUrl = sq;
+    $('squaremap-iframe').src = sq;
+  }
+  if (activeWorldMode === 'iso' && bm && bm !== loadedBmUrl) {
+    loadedBmUrl = bm;
+    $('bluemap-iframe').src = bm;
+  }
+  if (activeWorldMode === 'live' && sq) $('squaremap-open-ext').href = sq;
+  if (activeWorldMode === 'iso' && bm) $('squaremap-open-ext').href = bm;
+}
+
 function switchTab(tabName) {
   document.querySelectorAll('.nav-tab').forEach(btn => {
     const active = btn.dataset.tab === tabName;
@@ -68,7 +84,10 @@ function switchTab(tabName) {
   if (tabName === 'metro') {
     setTimeout(() => metroRenderer?.fitToView(), 30);
   } else if (tabName === 'chunks') {
-    setTimeout(() => chunksRenderer?.resize(), 30);
+    setTimeout(() => {
+      ensureVisibleMapLoaded();
+      chunksRenderer?.resize();
+    }, 50);
   }
 }
 
@@ -260,18 +279,10 @@ async function loadServerState() {
     $('mc-ver-name').textContent = currentConfig.mc_version || '1.20.1 (Fabric)';
 
     const { sq: sqUrl, bm: bmUrl } = getMapUrls();
-    if (sqUrl && sqUrl !== loadedSqUrl) {
-      loadedSqUrl = sqUrl;
-      $('squaremap-iframe').src = sqUrl;
-    }
-    if (bmUrl && bmUrl !== loadedBmUrl) {
-      loadedBmUrl = bmUrl;
-      $('bluemap-iframe').src = bmUrl;
-    }
-    if (activeWorldMode === 'live' && sqUrl) $('squaremap-open-ext').href = sqUrl;
-    if (activeWorldMode === 'iso' && bmUrl) $('squaremap-open-ext').href = bmUrl;
     if (!sqUrl && !bmUrl) {
       $('world-mode-chunks')?.click();
+    } else {
+      ensureVisibleMapLoaded();
     }
 
     const modsLink = $('mods-download-link');
@@ -568,6 +579,7 @@ function init() {
     const { sq, bm } = getMapUrls();
     if (isLive && sq) $('squaremap-open-ext').href = sq;
     if (isIso && bm) $('squaremap-open-ext').href = bm;
+    if (isLive || isIso) setTimeout(() => ensureVisibleMapLoaded(), 40);
     if (isChunks) setTimeout(() => chunksRenderer?.resize(), 30);
   };
   $('world-mode-live').addEventListener('click', () => setWorldMode('live'));
