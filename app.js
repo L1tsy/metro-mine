@@ -291,22 +291,20 @@ function runRouteSearch() {
   let html = `
     <div class="route-summary">
       <span class="route-kpi route-kpi-time">⏱ ${formatDurationRu(res.totalSeconds)}</span>
-      <span class="route-kpi">🚇 Ост.: ${res.stops}</span>
-      <span class="route-kpi">🔄 Пересадок: ${res.transfers}</span>
-      ${res.totalDistance > 0 ? `<span class="route-kpi">📏 ${formatDistRu(res.totalDistance)}</span>` : ''}
+      <span class="route-kpi">Ост.: ${res.stops}</span>
+      <span class="route-kpi">Пересадок: ${res.transfers}</span>
     </div>
   `;
   for (const seg of segments) {
     if (seg.type === 'ride') {
       const num = seg.route.number || '•';
-      const avgKmh = seg.dist > 0 && seg.sec > 0 ? Math.round((seg.dist / seg.sec) * 3.6) : 0;
       html += `
         <div class="route-step">
           <span class="route-step-badge" style="background:${escapeHtml(seg.route.color)}">${escapeHtml(num)}</span>
           <div>
             <strong>${escapeHtml(seg.route.name)}</strong><br/>
             ${escapeHtml(stName(seg.fromId))} → ${escapeHtml(stName(seg.toId))}
-            <div class="route-step-meta">${seg.stops} ост. · ${formatDurationRu(seg.sec)}${seg.dist > 0 ? ` · ${formatDistRu(seg.dist)}` : ''}${avgKmh > 0 ? ` · ~${avgKmh} км/ч` : ''}</div>
+            <div class="route-step-meta">${seg.stops} ост. · ${formatDurationRu(seg.sec)}</div>
           </div>
         </div>
       `;
@@ -314,12 +312,11 @@ function runRouteSearch() {
       html += `
         <div class="route-step" style="color:var(--text-muted)">
           <span class="route-step-dot" style="background:var(--border)"></span>
-          <div>Пересадка на ст. <strong>${escapeHtml(stName(seg.toId))}</strong> <span class="route-step-meta">(${formatDurationRu(seg.sec)})</span></div>
+          <div>Пересадка на ст. <strong>${escapeHtml(stName(seg.toId))}</strong></div>
         </div>
       `;
     }
   }
-  html += `<div class="route-footnote">Время рассчитано по реальной длине перегонов, ограничениям скорости и стоянкам MTR 4</div>`;
   resBox.innerHTML = html;
 }
 
