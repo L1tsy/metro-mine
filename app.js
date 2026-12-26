@@ -600,7 +600,7 @@ const DEFAULT_SLIDES = [
   { src: 'gallery/01-depot-vysotovo.webp', caption: 'ТЧ-3 «Высотово»' },
   { src: 'gallery/02-gorny-city.webp', caption: 'Горный Сити' },
   { src: 'gallery/03-vishnevaya.webp', caption: 'ст. Вишнёвая' },
-  { src: 'gallery/04-station-hall.webp', caption: 'Эстакада метро' },
+  { src: 'gallery/04-station-hall.webp', caption: 'ст. Речная' },
   { src: 'gallery/05-ostrovnoi.webp', caption: 'мкр. Островной' },
   { src: 'gallery/06-city-view.webp', caption: 'Городские кварталы' }
 ];
@@ -611,7 +611,7 @@ async function initBannerSlideshow() {
 
   let slides = DEFAULT_SLIDES;
   try {
-    const r = await fetch('./gallery/slides.json?v=3');
+    const r = await fetch('./gallery/slides.json?v=5');
     if (r.ok) {
       const parsed = await r.json();
       if (Array.isArray(parsed) && parsed.length > 0) slides = parsed;

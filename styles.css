@@ -367,6 +367,10 @@ button, a, select, .line-item {
   background: #ffffff;
 }
 
+.train-slideshow .slide-dot:focus {
+  outline: none;
+}
+
 [data-theme="dark"] .train-slideshow .slide-img { filter: brightness(.92); }
 
 .planner-body, .lines-card { padding: var(--card-space); }
