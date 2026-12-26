@@ -47,9 +47,9 @@ function wrapStationName(name) {
  * Label anchor codes: 'R' (right), 'L' (left), 'T' (top), 'B' (bottom), 'TL', 'TR', 'BL', 'BR'
  */
 const ERA_LAYOUTS = {
-  // 2015 БИРМАН: airy, balanced geometry, exact 45° diagonals & straight verticals/horizontals
+  // 2015 БИРМАН: airy, balanced geometry, exact 45° diagonals & smooth sweeping turns
   '2015': {
-    // Зелёная линия (2): вертикаль с юга -> плавный поворот -> одна идеально прямая 45° диагональ на северо-восток
+    // Зелёная линия (2): вертикаль с юга -> плавный поворот -> идеально прямая 45° диагональ на северо-восток
     'кировская':               { x: -340, y:  290, dir: 'R' },
     'красное поле':            { x: -340, y:  200, dir: 'R' },
     'коминтерновская':         { x: -340, y:  100, dir: 'TL' },
@@ -61,28 +61,28 @@ const ERA_LAYOUTS = {
     'проспект дружбы':         { x:  220, y: -460, dir: 'TL' },
     'приморская':              { x:  310, y: -550, dir: 'R' },
 
-    // Красная линия (1): Полянка -> горизонтально к Вишнёвой -> идеально ПРЯМАЯ вертикаль через Спавн до Высотово -> горизонтально к Горный Сити
-    'дачная':                  { x:  -20, y: -100, dir: 'T' },
-    'вишневая':                { x:  100, y: -100, dir: 'TR' },
-    'спавн':                   { x:  100, y:   10, dir: 'R' },
-    'морская':                 { x:  100, y:  110, dir: 'R' },
-    'монумент':                { x:  100, y:  210, dir: 'R' },
-    'высотово':                { x:  100, y:  310, dir: 'BL' },
-    'александровская':         { x:  240, y:  310, dir: 'T' },
-    'горный сити':             { x:  380, y:  310, dir: 'T' },
+    // Красная линия (1): Полянка -> Дачная -> плавный 45° поворот в Вишнёвую -> вертикаль -> плавный 45° поворот в Высотово -> Горный Сити
+    'дачная':                  { x:  -30, y: -100, dir: 'T' },
+    'вишневая':                { x:  100, y:  -50, dir: 'BL' },
+    'спавн':                   { x:  100, y:   35, dir: 'R' },
+    'морская':                 { x:  100, y:  115, dir: 'R' },
+    'монумент':                { x:  100, y:  195, dir: 'R' },
+    'высотово':                { x:  145, y:  310, dir: 'B' },
+    'александровская':         { x:  275, y:  310, dir: 'T' },
+    'горный сити':             { x:  400, y:  310, dir: 'T' },
 
-    // Синяя линия (3): Коммуна -> Коминтерновская -> идеально ПРЯМАЯ 45° диагональ до Высотово
+    // Синяя линия (3): Коммуна -> Коминтерновская -> 45° диагональ -> Гвардейская -> Высотово
     'коммуна':                 { x: -480, y:  100, dir: 'B' },
     'ленинский парк':          { x: -195, y:  245, dir: 'BL' },
-    'гвардейская':             { x:  -50, y:  310, dir: 'B' },
+    'гвардейская':             { x:  -10, y:  310, dir: 'B' },
 
-    // Трамвай №1 (Т1): прямая горизонталь от Вишнёвой на восток
-    'сельская':                { x:  250, y: -100, dir: 'T' }
+    // Трамвай №1 (Т1): плавный 45° выезд вверх-вправо от Вишнёвой к Сельской
+    'сельская':                { x:  260, y: -105, dir: 'T' }
   },
 
-  // 2003 КЛАССИКА: компактная вертикально-горизонтальная схема с ровными столбцами станций (как на фото 2003 года!)
+  // 2003 КЛАССИКА: компактная схема с ровным столбцом на севере и аккуратными 45° поворотами
   '2003': {
-    // Зелёная линия (2): вертикальный нижний хвост -> идеально ровная 45° диагональ Полянка(-120,-80)->Речная(20,-220) -> вертикальный столбец!
+    // Зелёная линия (2)
     'кировская':               { x: -320, y:  280, dir: 'L' },
     'красное поле':            { x: -320, y:  210, dir: 'L' },
     'коминтерновская':         { x: -320, y:  120, dir: 'TL' },
@@ -94,28 +94,28 @@ const ERA_LAYOUTS = {
     'проспект дружбы':         { x:   20, y: -430, dir: 'L' },
     'приморская':              { x:   20, y: -500, dir: 'L' },
 
-    // Красная линия (1): строго горизонтальный верх -> строго вертикальный центр -> строго горизонтальный восток
-    'дачная':                  { x:    0, y:  -80, dir: 'T' },
-    'вишневая':                { x:  120, y:  -80, dir: 'TR' },
-    'спавн':                   { x:  120, y:   10, dir: 'R' },
-    'морская':                 { x:  120, y:   90, dir: 'R' },
-    'монумент':                { x:  120, y:  170, dir: 'R' },
-    'высотово':                { x:  120, y:  260, dir: 'BR' },
-    'александровская':         { x:  250, y:  260, dir: 'T' },
-    'горный сити':             { x:  380, y:  260, dir: 'T' },
+    // Красная линия (1): аккуратные 45° повороты у Вишнёвой и Высотово
+    'дачная':                  { x:  -10, y:  -80, dir: 'T' },
+    'вишневая':                { x:  120, y:  -30, dir: 'BL' },
+    'спавн':                   { x:  120, y:   40, dir: 'R' },
+    'морская':                 { x:  120, y:  110, dir: 'R' },
+    'монумент':                { x:  120, y:  180, dir: 'R' },
+    'высотово':                { x:  160, y:  260, dir: 'B' },
+    'александровская':         { x:  280, y:  260, dir: 'T' },
+    'горный сити':             { x:  400, y:  260, dir: 'T' },
 
     // Синяя линия (3)
     'коммуна':                 { x: -450, y:  120, dir: 'B' },
     'ленинский парк':          { x: -180, y:  260, dir: 'B' },
-    'гвардейская':             { x:  -30, y:  260, dir: 'B' },
+    'гвардейская':             { x:  -10, y:  260, dir: 'B' },
 
-    // Трамвай №1
-    'сельская':                { x:  260, y:  -80, dir: 'T' }
+    // Трамвай №1: плавный 45° отвод к Сельской
+    'сельская':                { x:  270, y:  -80, dir: 'T' }
   },
 
-  // 2020 МОДЕРН: вытянутая широкоформатная схема с идеально прямыми длинными прогонами
+  // 2020 МОДЕРН: вытянутая широкоформатная схема с плавными диагональными поворотами
   '2020': {
-    // Зелёная линия (2): плавная длинная горизонтально-диагональная магистраль
+    // Зелёная линия (2)
     'кировская':               { x: -480, y:  250, dir: 'R' },
     'красное поле':            { x: -410, y:  180, dir: 'R' },
     'коминтерновская':         { x: -330, y:  100, dir: 'TL' },
@@ -127,30 +127,32 @@ const ERA_LAYOUTS = {
     'проспект дружбы':         { x:  330, y: -210, dir: 'T' },
     'приморская':              { x:  450, y: -210, dir: 'T' },
 
-    // Красная линия (1): прямая горизонталь -> прямая вертикаль -> прямая горизонталь
-    'дачная':                  { x:   10, y: -100, dir: 'B' },
-    'вишневая':                { x:  150, y: -100, dir: 'TR' },
-    'спавн':                   { x:  150, y:    0, dir: 'R' },
-    'морская':                 { x:  150, y:   90, dir: 'R' },
-    'монумент':                { x:  150, y:  180, dir: 'R' },
-    'высотово':                { x:  150, y:  270, dir: 'BL' },
-    'александровская':         { x:  300, y:  270, dir: 'T' },
-    'горный сити':             { x:  450, y:  270, dir: 'T' },
+    // Красная линия (1): мягкие 45° повороты в Вишнёвую и Высотово
+    'дачная':                  { x:    0, y: -100, dir: 'B' },
+    'вишневая':                { x:  140, y:  -50, dir: 'BL' },
+    'спавн':                   { x:  140, y:   30, dir: 'R' },
+    'морская':                 { x:  140, y:  110, dir: 'R' },
+    'монумент':                { x:  140, y:  190, dir: 'R' },
+    'высотово':                { x:  180, y:  270, dir: 'B' },
+    'александровская':         { x:  310, y:  270, dir: 'T' },
+    'горный сити':             { x:  440, y:  270, dir: 'T' },
 
     // Синяя линия (3)
     'коммуна':                 { x: -490, y:  100, dir: 'B' },
     'ленинский парк':          { x: -170, y:  270, dir: 'B' },
-    'гвардейская':             { x:  -10, y:  270, dir: 'B' },
+    'гвардейская':             { x:    0, y:  270, dir: 'B' },
 
-    // Трамвай №1
-    'сельская':                { x:  310, y: -100, dir: 'T' }
+    // Трамвай №1: плавный поворот вверх-вправо к Сельской
+    'сельская':                { x:  310, y: -105, dir: 'T' }
   }
 };
 
 /**
  * Clean single-bend connector between two stations (ONLY bends when a and b are not already aligned!)
+ * straightFirst=true puts the horizontal/vertical leg first and the 45° diagonal into station b
+ * (used for smooth sweeping entry into Вишнёвая and Высотово).
  */
-function connectStations(a, b) {
+function connectStations(a, b, straightFirst = false) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const adx = Math.abs(dx);
@@ -161,17 +163,31 @@ function connectStations(a, b) {
     return [a, b];
   }
 
-  // Otherwise insert ONE smooth 45° elbow (never a double zig-zag!)
+  // Insert ONE smooth 45° elbow (never a double zig-zag!)
   const diag = Math.min(adx, ady);
   const sx = Math.sign(dx);
   const sy = Math.sign(dy);
-  const mid = adx > ady
-    ? { x: a.x + sx * diag, y: a.y + sy * diag }
+  const mid = straightFirst
+    ? {
+        x: adx > ady ? b.x - sx * diag : a.x,
+        y: ady > adx ? b.y - sy * diag : a.y
+      }
     : { x: a.x + sx * diag, y: a.y + sy * diag };
   return [a, mid, b];
 }
 
-function polylineToPath(poly, cornerRadius = 34) {
+function shouldUseStraightFirst(stA, stB) {
+  const a = normName(stA?.name);
+  const b = normName(stB?.name);
+  // Sweeping entry from Дачная -> Вишнёвая and Монумент -> Высотово
+  if (a === 'дачная' && b === 'вишневая') return true;
+  if (a === 'монумент' && b === 'высотово') return true;
+  // Sweeping exit from Сельская -> Вишнёвая (in case tram route is ordered Сельская first)
+  if (a === 'сельская' && b === 'вишневая') return true;
+  return false;
+}
+
+function polylineToPath(poly, cornerRadius = 34, stationCornerRadius = 14) {
   if (poly.length < 2) return '';
   let d = `M ${poly[0].x.toFixed(1)} ${poly[0].y.toFixed(1)}`;
   for (let i = 1; i < poly.length - 1; i++) {
@@ -183,7 +199,7 @@ function polylineToPath(poly, cornerRadius = 34) {
       d += ` L ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
       continue;
     }
-    const maxR = p1.isStation ? 4 : cornerRadius;
+    const maxR = p1.isStation ? stationCornerRadius : cornerRadius;
     const r = Math.min(maxR, len1 * 0.48, len2 * 0.48);
     const sx = p1.x + (v1x / len1) * r, sy = p1.y + (v1y / len1) * r;
     const ex = p1.x + (v2x / len2) * r, ey = p1.y + (v2y / len2) * r;
@@ -532,7 +548,8 @@ export class MetroMapRenderer {
     gRoot.append(gLines, gStations, gBadges, gLabels);
 
     const hasDim = Boolean(this.activeLineId || this.highlightedPath);
-    const cornerR = this.eraStyle === '2003' ? 14 : (this.eraStyle === '2015' ? 42 : 34);
+    const cornerR = this.eraStyle === '2003' ? 18 : (this.eraStyle === '2015' ? 46 : 38);
+    const stationCornerR = this.eraStyle === '2003' ? 8 : (this.eraStyle === '2015' ? 16 : 14);
     const baseStroke = this.eraStyle === '2015' ? 8.5 : (this.eraStyle === '2003' ? 9 : 10);
 
     // 1. Draw Smooth Continuous Routes (one continuous polyline per route -> smooth rounded corners everywhere!)
@@ -549,14 +566,15 @@ export class MetroMapRenderer {
       for (let i = 0; i < stPts.length - 1; i++) {
         const seg = connectStations(
           { x: stPts[i].sx, y: stPts[i].sy },
-          { x: stPts[i + 1].sx, y: stPts[i + 1].sy }
+          { x: stPts[i + 1].sx, y: stPts[i + 1].sy },
+          shouldUseStraightFirst(stPts[i], stPts[i + 1])
         );
         for (let k = 1; k < seg.length; k++) {
           fullPoly.push({ ...seg[k], isStation: k === seg.length - 1 });
         }
       }
 
-      const d = polylineToPath(fullPoly, cornerR);
+      const d = polylineToPath(fullPoly, cornerR, stationCornerR);
       const pathEl = document.createElementNS(ns, 'path');
       pathEl.setAttribute('d', d);
       pathEl.setAttribute('fill', 'none');
@@ -574,10 +592,11 @@ export class MetroMapRenderer {
           if (this.highlightedPath.edges.has(key)) {
             const segPoly = connectStations(
               { x: stPts[i].sx, y: stPts[i].sy },
-              { x: stPts[i + 1].sx, y: stPts[i + 1].sy }
+              { x: stPts[i + 1].sx, y: stPts[i + 1].sy },
+              shouldUseStraightFirst(stPts[i], stPts[i + 1])
             );
             const hi = document.createElementNS(ns, 'path');
-            hi.setAttribute('d', polylineToPath(segPoly, cornerR));
+            hi.setAttribute('d', polylineToPath(segPoly, cornerR, stationCornerR));
             hi.setAttribute('fill', 'none');
             hi.setAttribute('stroke', route.color || '#E42313');
             hi.setAttribute('stroke-width', String(baseStroke + 3));
