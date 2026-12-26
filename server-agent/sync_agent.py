@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """
-Metro Mine — All-in-One Local Server Sync, HTTPS Map Tunnels & Telegram Whitelist Agent
+Metro Mine — All-in-One Local Server Sync, HTTPS Map Tunnels & Interactive Telegram Bot
 Zero external dependencies (Python 3.10+ stdlib only).
 
-What it does automatically while running on the host PC:
-1. Launches two free Cloudflare HTTPS quick tunnels for Squaremap (8081) & BlueMap (8082)
-   and publishes their live HTTPS URLs into Supabase so friends on GitHub Pages see BOTH maps!
-2. Pings local Minecraft server (127.0.0.1:25565) for live online status & player list.
-3. Fetches MTR 4.0.3 map API (http://127.0.0.1:8888/mtr/api/map/stations-and-routes).
-4. Scans world/region/*.mca headers (0 RAM overhead!) into a 50 KB chunk bitmap.
-5. Polls whitelist_requests, sends Telegram cards with Approve/Reject inline buttons
-   to all configured admins (Litsy + Xander), and executes `whitelist add <nick>` via RCON.
+User features in @metromine_server_bot:
+  - Interactive Reply Keyboard: Онлайн / Карта и Схема / Подключение / Подать заявку
+  - /start, /status, /map, /connect, /apply <MinecraftNick>
+
+Admin features (Litsy + Xander):
+  - Instant whitelist cards with [✅ Одобрить] / [❌ Отклонить] buttons -> auto RCON `whitelist add`
+  - /requests — list pending whitelist applications
+  - /wl add <nick> | /wl remove <nick> | /wl list
+  - /say <message> — broadcast announcement in Minecraft server chat
+  - /cmd <command> — execute any server console command via RCON
+  - /admin — live tunnel URLs, server status, admin command cheatsheet
 """
 
 import base64
@@ -44,12 +47,13 @@ load_env(BASE_DIR / ".env")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://efiwcnouyiejzqvcbvop.supabase.co").rstrip("/")
 AGENT_SECRET = os.environ.get("AGENT_SECRET", "")
+PORTAL_URL = os.environ.get("PORTAL_URL", "https://l1tsy.github.io/metro-mine/")
+RADMIN_IP = os.environ.get("RADMIN_IP", "26.88.179.150:25565")
 MC_HOST = os.environ.get("MC_HOST", "127.0.0.1")
 MC_PORT = int(os.environ.get("MC_PORT", "25565"))
 SQUAREMAP_PORT = int(os.environ.get("SQUAREMAP_PORT", "8081"))
 BLUEMAP_PORT = int(os.environ.get("BLUEMAP_PORT", "8082"))
 CLOUDFLARED_EXE = os.environ.get("CLOUDFLARED_EXE", r"D:\metro-mine-server\tools\cloudflared.exe")
-MTR_API_URL = os.environ.get("MTR_API_URL", "http://127.0.0.1:8888/mtr/api/map/stations-and-routes")
 WORLD_DIR = os.environ.get("WORLD_DIR", r"D:\metro-mine-server\world")
 RCON_PORT = int(os.environ.get("RCON_PORT", "25575"))
 RCON_PASSWORD = os.environ.get("RCON_PASSWORD", "")
@@ -90,12 +94,13 @@ def upsert_state(key: str, payload: dict, merge: bool = False):
 TUNNEL_URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 tunnel_urls = {"squaremap_url": "", "bluemap_url": ""}
 tunnel_lock = threading.Lock()
+last_status = {"online": False, "players_online": 0, "players_max": 20, "player_list": [], "version": "1.20.1 Fabric"}
 
 
 def _run_tunnel_loop(name: str, config_key: str, local_port: int):
     exe = Path(CLOUDFLARED_EXE)
     if not exe.exists():
-        print(f"[TUNNEL:{name}] cloudflared not found at {exe}")
+        print(f"[TUNNEL:{name}] cloudflared not found at {exe}", flush=True)
         return
     while True:
         try:
@@ -132,8 +137,7 @@ def start_tunnels():
         ("Squaremap", "squaremap_url", SQUAREMAP_PORT),
         ("BlueMap", "bluemap_url", BLUEMAP_PORT),
     ]:
-        t = threading.Thread(target=_run_tunnel_loop, args=(name, key, port), daemon=True)
-        t.start()
+        threading.Thread(target=_run_tunnel_loop, args=(name, key, port), daemon=True).start()
 
 
 # ---------------- Minecraft SLP Ping ----------------
@@ -201,7 +205,7 @@ def ping_minecraft(host: str, port: int) -> dict:
 # ---------------- Minecraft RCON Client ----------------
 def run_rcon(command: str) -> str:
     if not RCON_PASSWORD:
-        return ""
+        return "RCON не настроен"
     with socket.create_connection((MC_HOST, RCON_PORT), timeout=4) as s:
         def send_pkt(req_id, ptype, body):
             payload = struct.pack("<ii", req_id, ptype) + body.encode("utf-8") + b"\x00\x00"
@@ -227,7 +231,7 @@ def run_rcon(command: str) -> str:
             raise RuntimeError("RCON authentication failed")
         send_pkt(2, 2, command)
         _, _, resp = recv_pkt()
-        return resp
+        return resp.strip()
 
 
 # ---------------- World Region (.mca) Compact Chunk Scanner ----------------
@@ -267,23 +271,326 @@ def scan_world_chunks(world_dir: str) -> dict | None:
     return {"regions": regions, "regions_count": len(regions), "chunks_count": total_chunks}
 
 
-# ---------------- Telegram Bot (Whitelist Approval) ----------------
+# ---------------- Interactive Telegram Bot (Users + Admins) ----------------
 notified_requests = set()
+awaiting_nick_chats = set()
 tg_update_offset = 0
+
+
+def esc_html(s: str) -> str:
+    return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def tg_call(method: str, payload: dict):
     url = f"https://api.telegram.org/bot{TG_BOT_TOKEN}/{method}"
     data = json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
+    with urllib.request.urlopen(req, timeout=15) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def process_whitelist_and_tg():
-    global tg_update_offset
+def is_admin(chat_id) -> bool:
+    return str(chat_id) in TG_ADMIN_CHAT_IDS
 
-    # 1. Auto-sync approved requests to MC server via RCON
+
+def build_menu_keyboard(admin: bool) -> dict:
+    rows = [
+        [{"text": "🟢 Онлайн"}, {"text": "🗺 Карта и Схема"}],
+        [{"text": "🔌 Подключение"}, {"text": "📝 Заявка в вайтлист"}],
+    ]
+    if admin:
+        rows.append([{"text": "📋 Заявки"}, {"text": "⚙️ Админка"}])
+    return {"keyboard": rows, "resize_keyboard": True}
+
+
+def send_msg(chat_id, text: str, reply_markup=None):
+    payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
+    tg_call("sendMessage", payload)
+
+
+def format_status_text() -> str:
+    st = ping_minecraft(MC_HOST, MC_PORT)
+    if not st["online"]:
+        return (
+            "🔴 <b>Сервер Metro Mine сейчас оффлайн</b>\n\n"
+            f"Схема метро и карта чанков всё равно доступны 24/7:\n{PORTAL_URL}"
+        )
+    plist = st.get("player_list") or []
+    # Also try RCON `list` for exact full player list if ping sample is truncated
+    if not plist and st["players_online"] > 0 and RCON_PASSWORD:
+        try:
+            r = run_rcon("list")
+            if ":" in r:
+                plist = [x.strip() for x in r.split(":", 1)[1].split(",") if x.strip()]
+        except Exception:
+            pass
+    players_str = ", ".join(f"<code>{esc_html(p)}</code>" for p in plist) if plist else "пока никого нет — заходи первым!"
+    return (
+        f"🟢 <b>Metro Mine — ОНЛАЙН!</b>\n"
+        f"👥 Игроков: <b>{st['players_online']} / {st['players_max']}</b>\n"
+        f"🎮 Сейчас в игре: {players_str}\n"
+        f"🧩 Версия: <code>1.20.1 Fabric + MTR 4.0.3</code>"
+    )
+
+
+def format_map_text() -> str:
+    with tunnel_lock:
+        sq = tunnel_urls.get("squaremap_url", "")
+        bm = tunnel_urls.get("bluemap_url", "")
+    lines = [
+        "🗺 <b>Карты и схема Metro Mine</b>",
+        f"🚇 <b>Портал и схема метро (2003 / 2015 / 2020):</b>\n{PORTAL_URL}",
+    ]
+    if sq:
+        lines.append(f"🗺 <b>Живая 2D-карта сверху (Squaremap):</b>\n{sq}")
+    if bm:
+        lines.append(f"🧊 <b>Живая 3D-изометрия (BlueMap):</b>\n{bm}")
+    if not sq and not bm:
+        lines.append("⏳ Живые карты поднимаются — откройте портал, там доступна оффлайн-схема.")
+    return "\n\n".join(lines)
+
+
+def format_connect_text() -> str:
+    return (
+        "🔌 <b>Как подключиться к Metro Mine</b>\n\n"
+        "1️⃣ Установи <b>Minecraft 1.20.1 + Fabric</b> (выдели 6–8 ГБ ОЗУ).\n"
+        "2️⃣ Скачай сборку модов и ресурспаки на портале (или у админов).\n"
+        "3️⃣ Подключись к нашей сети в <b>Radmin VPN</b>.\n"
+        f"4️⃣ Адрес сервера: <code>{RADMIN_IP}</code>\n"
+        "5️⃣ Подай заявку в вайтлист через кнопку <b>«📝 Заявка в вайтлист»</b> или на сайте:\n"
+        f"{PORTAL_URL}"
+    )
+
+
+def notify_admins_new_request(row: dict):
+    rid = row["id"]
+    if rid in notified_requests:
+        return
+    notified_requests.add(rid)
+    text = (
+        f"🚇 <b>Новая заявка в Metro Mine</b>\n"
+        f"Ник: <code>{esc_html(row['mc_username'])}</code>\n"
+        f"Контакт: {esc_html(row.get('contact') or '—')}\n"
+        f"Комментарий: {esc_html(row.get('note') or '—')}"
+    )
+    markup = {
+        "inline_keyboard": [[
+            {"text": "✅ Одобрить", "callback_data": f"wl:approved:{rid}"},
+            {"text": "❌ Отклонить", "callback_data": f"wl:rejected:{rid}"},
+        ]]
+    }
+    for cid in TG_ADMIN_CHAT_IDS:
+        try:
+            send_msg(cid, text, reply_markup=markup)
+        except Exception as e:
+            print(f"[TG] notify {cid} err: {e}", flush=True)
+
+
+def handle_user_message(msg: dict):
+    chat_id = msg["chat"]["id"]
+    frm = msg.get("from", {})
+    username = f"@{frm['username']}" if frm.get("username") else frm.get("first_name", "User")
+    text = (msg.get("text") or "").strip()
+    admin = is_admin(chat_id)
+    kb = build_menu_keyboard(admin)
+
+    if not text:
+        return
+
+    # If user previously tapped "📝 Заявка в вайтлист" and just typed their Minecraft nick
+    if chat_id in awaiting_nick_chats and not text.startswith("/") and text not in {
+        "🟢 Онлайн", "🗺 Карта и Схема", "🔌 Подключение", "📝 Заявка в вайтлист", "📋 Заявки", "⚙️ Админка"
+    }:
+        awaiting_nick_chats.discard(chat_id)
+        text = f"/apply {text}"
+
+    if text in ("/start", "/help"):
+        awaiting_nick_chats.discard(chat_id)
+        role_line = "👑 <i>У тебя права администратора.</i>\n\n" if admin else ""
+        send_msg(
+            chat_id,
+            f"🚇 <b>Добро пожаловать в бот Metro Mine!</b>\n"
+            f"{role_line}"
+            f"Пользуйся кнопками меню ниже — смотри онлайн, открывай 3D-карту и подавай заявку в вайтлист прямо здесь.",
+            reply_markup=kb,
+        )
+        return
+
+    if text in ("🟢 Онлайн", "/status", "/online"):
+        send_msg(chat_id, format_status_text(), reply_markup=kb)
+        return
+
+    if text in ("🗺 Карта и Схема", "/map"):
+        send_msg(chat_id, format_map_text(), reply_markup=kb)
+        return
+
+    if text in ("🔌 Подключение", "/connect"):
+        send_msg(chat_id, format_connect_text(), reply_markup=kb)
+        return
+
+    if text == "📝 Заявка в вайтлист" or text == "/apply":
+        awaiting_nick_chats.add(chat_id)
+        send_msg(
+            chat_id,
+            "📝 Напиши свой <b>точный ник в Minecraft</b> (латиница, цифры, <code>_</code>) следующим сообщением — я сразу отправлю заявку админам!",
+            reply_markup=kb,
+        )
+        return
+
+    if text.startswith("/apply "):
+        nick = text.split(None, 1)[1].strip()
+        res = agent_call({
+            "action": "submit_whitelist",
+            "mc_username": nick,
+            "contact": username,
+            "note": f"Заявка из Telegram от {username}",
+        })
+        if res.get("ok"):
+            send_msg(chat_id, f"✅ Заявка для <code>{esc_html(nick)}</code> отправлена! Как только админ одобрит — тебя автоматически добавит в вайтлист.", reply_markup=kb)
+            if res.get("data"):
+                notify_admins_new_request(res["data"])
+        elif res.get("error") == "invalid_nick":
+            send_msg(chat_id, "❌ Некорректный ник. Используй только латиницу, цифры и <code>_</code> (3–32 символа).", reply_markup=kb)
+        elif res.get("code") == "23505":
+            send_msg(chat_id, f"ℹ️ Ник <code>{esc_html(nick)}</code> уже есть в списке заявок или уже в вайтлисте!", reply_markup=kb)
+        else:
+            send_msg(chat_id, f"❌ Не удалось отправить заявку: {esc_html(res.get('error', 'ошибка'))}", reply_markup=kb)
+        return
+
+    # ---------------- ADMIN ONLY COMMANDS ----------------
+    if not admin:
+        send_msg(chat_id, "Используй кнопки меню снизу 👇", reply_markup=kb)
+        return
+
+    if text in ("📋 Заявки", "/requests"):
+        res = agent_call({"action": "list_whitelist", "status": "pending"})
+        rows = res.get("data") or []
+        if not rows:
+            send_msg(chat_id, "✅ Ожидающих заявок в вайтлист сейчас нет.", reply_markup=kb)
+            return
+        for row in rows[:15]:
+            rid = row["id"]
+            notified_requests.add(rid)
+            send_msg(
+                chat_id,
+                f"📋 <b>Заявка:</b> <code>{esc_html(row['mc_username'])}</code>\n"
+                f"Контакт: {esc_html(row.get('contact') or '—')}\n"
+                f"Комментарий: {esc_html(row.get('note') or '—')}",
+                reply_markup={
+                    "inline_keyboard": [[
+                        {"text": "✅ Одобрить", "callback_data": f"wl:approved:{rid}"},
+                        {"text": "❌ Отклонить", "callback_data": f"wl:rejected:{rid}"},
+                    ]]
+                },
+            )
+        return
+
+    if text in ("⚙️ Админка", "/admin"):
+        with tunnel_lock:
+            sq = tunnel_urls.get("squaremap_url") or "не запущен"
+            bm = tunnel_urls.get("bluemap_url") or "не запущен"
+        send_msg(
+            chat_id,
+            "👑 <b>Админ-панель Metro Mine</b>\n\n"
+            f"🗺 Squaremap: {sq}\n"
+            f"🧊 BlueMap 3D: {bm}\n\n"
+            "<b>Команды админа:</b>\n"
+            "• <code>/wl add Ник</code> — добавить в вайтлист\n"
+            "• <code>/wl remove Ник</code> — убрать из вайтлиста\n"
+            "• <code>/wl list</code> — список вайтлиста\n"
+            "• <code>/say Текст</code> — объявление в чат сервера\n"
+            "• <code>/cmd Команда</code> — выполнить любую команду в консоли сервера (например <code>/cmd time set day</code>)\n"
+            "• <code>/requests</code> — все ожидающие заявки",
+            reply_markup=kb,
+        )
+        return
+
+    if text.startswith("/wl"):
+        parts = text.split()
+        if len(parts) == 2 and parts[1] == "list":
+            resp = run_rcon("whitelist list")
+            send_msg(chat_id, f"📜 <b>Whitelist:</b>\n<code>{esc_html(resp or 'пусто')}</code>", reply_markup=kb)
+        elif len(parts) == 3 and parts[1] in ("add", "remove"):
+            resp = run_rcon(f"whitelist {parts[1]} {parts[2]}")
+            send_msg(chat_id, f"✅ RCON: <code>{esc_html(resp or 'выполнено')}</code>", reply_markup=kb)
+        else:
+            send_msg(chat_id, "Использование:\n<code>/wl add Ник</code>\n<code>/wl remove Ник</code>\n<code>/wl list</code>", reply_markup=kb)
+        return
+
+    if text.startswith("/say "):
+        announcement = text.split(None, 1)[1].strip()
+        resp = run_rcon(f"say [Metro Mine] {announcement}")
+        send_msg(chat_id, f"📢 Отправлено в чат сервера! {esc_html(resp)}", reply_markup=kb)
+        return
+
+    if text.startswith("/cmd "):
+        cmd = text.split(None, 1)[1].strip().lstrip("/")
+        try:
+            resp = run_rcon(cmd)
+            send_msg(chat_id, f"⚡ <code>/{esc_html(cmd)}</code>\nОтвет: <code>{esc_html(resp or 'OK (без вывода)')}</code>", reply_markup=kb)
+        except Exception as e:
+            send_msg(chat_id, f"❌ Ошибка RCON: <code>{esc_html(str(e))}</code>", reply_markup=kb)
+        return
+
+    send_msg(chat_id, "Неизвестная команда. Жми <b>⚙️ Админка</b> для списка команд.", reply_markup=kb)
+
+
+def telegram_bot_loop():
+    global tg_update_offset
+    if not TG_BOT_TOKEN:
+        return
+    try:
+        tg_call("setMyCommands", {
+            "commands": [
+                {"command": "start", "description": "Главное меню Metro Mine"},
+                {"command": "status", "description": "Онлайн и игроки на сервере"},
+                {"command": "map", "description": "Схема метро и 3D-карта"},
+                {"command": "connect", "description": "IP Radmin VPN и инструкция"},
+                {"command": "apply", "description": "Подать заявку в вайтлист (/apply Ник)"},
+                {"command": "requests", "description": "[Админ] Ожидающие заявки"},
+                {"command": "admin", "description": "[Админ] Панель управления"},
+            ]
+        })
+    except Exception as e:
+        print(f"[TG] setMyCommands err: {e}", flush=True)
+
+    print("[TG] Interactive bot listener started.", flush=True)
+    while True:
+        try:
+            res = tg_call("getUpdates", {"offset": tg_update_offset, "timeout": 10})
+            for upd in res.get("result", []):
+                tg_update_offset = upd["update_id"] + 1
+                if "message" in upd:
+                    try:
+                        handle_user_message(upd["message"])
+                    except Exception as e:
+                        print(f"[TG] msg handler err: {e}", flush=True)
+                elif "callback_query" in upd:
+                    cb = upd["callback_query"]
+                    if not is_admin(cb["from"]["id"]):
+                        tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Только для админов!"})
+                        continue
+                    parts = cb.get("data", "").split(":")
+                    if len(parts) == 3 and parts[0] == "wl":
+                        _, new_status, rid = parts
+                        agent_call({"action": "update_whitelist", "id": rid, "patch": {"status": new_status}})
+                        actor = cb["from"].get("username") or cb["from"].get("first_name") or "Admin"
+                        label = f"✅ Одобрено (@{actor})" if new_status == "approved" else f"❌ Отклонено (@{actor})"
+                        tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": label})
+                        tg_call("editMessageReplyMarkup", {
+                            "chat_id": cb["message"]["chat"]["id"],
+                            "message_id": cb["message"]["message_id"],
+                            "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
+                        })
+        except Exception as e:
+            print(f"[TG] poll err: {e}", flush=True)
+            time.sleep(3)
+
+
+def sync_whitelist_background():
+    # 1. Sync approved requests to MC server via RCON
     if RCON_PASSWORD:
         try:
             res = agent_call({"action": "list_whitelist", "status": "approved", "unsynced_only": True})
@@ -291,80 +598,35 @@ def process_whitelist_and_tg():
                 nick = row["mc_username"]
                 try:
                     resp = run_rcon(f"whitelist add {nick}")
-                    print(f"[RCON] whitelist add {nick} -> {resp.strip()}", flush=True)
+                    print(f"[RCON] whitelist add {nick} -> {resp}", flush=True)
                     agent_call({"action": "update_whitelist", "id": row["id"], "patch": {"synced_to_server": True}})
                 except Exception as e:
                     print(f"[RCON] failed for {nick}: {e}", flush=True)
         except Exception as e:
-            print(f"[WL] sync check error: {e}", flush=True)
+            print(f"[WL] rcon sync err: {e}", flush=True)
 
-    if not TG_BOT_TOKEN or not TG_ADMIN_CHAT_IDS:
-        return
-
-    # 2. Notify all Telegram admins about new pending requests
-    try:
-        res = agent_call({"action": "list_whitelist", "status": "pending"})
-        for row in res.get("data") or []:
-            rid = row["id"]
-            if rid in notified_requests:
-                continue
-            notified_requests.add(rid)
-            text = (
-                f"🚇 <b>Новая заявка в Metro Mine</b>\n"
-                f"Ник: <code>{row['mc_username']}</code>\n"
-                f"Контакт: {row.get('contact') or '—'}\n"
-                f"Комментарий: {row.get('note') or '—'}"
-            )
-            for chat_id in TG_ADMIN_CHAT_IDS:
-                tg_call("sendMessage", {
-                    "chat_id": chat_id,
-                    "text": text,
-                    "parse_mode": "HTML",
-                    "reply_markup": {
-                        "inline_keyboard": [[
-                            {"text": "✅ Одобрить", "callback_data": f"wl:approved:{rid}"},
-                            {"text": "❌ Отклонить", "callback_data": f"wl:rejected:{rid}"},
-                        ]]
-                    },
-                })
-    except Exception as e:
-        print(f"[TG] notify error: {e}", flush=True)
-
-    # 3. Poll button clicks from any Telegram admin
-    try:
-        res = tg_call("getUpdates", {"offset": tg_update_offset, "timeout": 0})
-        for upd in res.get("result", []):
-            tg_update_offset = upd["update_id"] + 1
-            cb = upd.get("callback_query")
-            if not cb:
-                continue
-            if str(cb["from"]["id"]) not in TG_ADMIN_CHAT_IDS:
-                continue
-            parts = cb.get("data", "").split(":")
-            if len(parts) == 3 and parts[0] == "wl":
-                _, new_status, rid = parts
-                agent_call({"action": "update_whitelist", "id": rid, "patch": {"status": new_status}})
-                actor = cb["from"].get("username") or cb["from"].get("first_name") or "Admin"
-                label = f"✅ Одобрено (@{actor})" if new_status == "approved" else f"❌ Отклонено (@{actor})"
-                tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": label})
-                tg_call("editMessageReplyMarkup", {
-                    "chat_id": cb["message"]["chat"]["id"],
-                    "message_id": cb["message"]["message_id"],
-                    "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
-                })
-    except Exception as e:
-        print(f"[TG] poll error: {e}", flush=True)
+    # 2. Notify admins about any new pending requests submitted via the website
+    if TG_BOT_TOKEN and TG_ADMIN_CHAT_IDS:
+        try:
+            res = agent_call({"action": "list_whitelist", "status": "pending"})
+            for row in res.get("data") or []:
+                notify_admins_new_request(row)
+        except Exception as e:
+            print(f"[WL] pending check err: {e}", flush=True)
 
 
 def main():
-    print("Metro Mine Sync + Tunnels + Telegram Agent started.", flush=True)
+    global last_status
+    print("Metro Mine Sync + Tunnels + Interactive Telegram Bot started.", flush=True)
     start_tunnels()
+    threading.Thread(target=telegram_bot_loop, daemon=True).start()
+
     last_chunks_sync = 0
     while True:
         try:
-            status = ping_minecraft(MC_HOST, MC_PORT)
-            upsert_state("status", status)
-            print(f"[STATUS] online={status['online']} players={status['players_online']}/{status['players_max']}", flush=True)
+            last_status = ping_minecraft(MC_HOST, MC_PORT)
+            upsert_state("status", last_status)
+            print(f"[STATUS] online={last_status['online']} players={last_status['players_online']}/{last_status['players_max']}", flush=True)
 
             now = time.time()
             if WORLD_DIR and (now - last_chunks_sync >= 300):
@@ -374,7 +636,7 @@ def main():
                     last_chunks_sync = now
                     print(f"[CHUNKS] synced {chunks['chunks_count']} chunks", flush=True)
 
-            process_whitelist_and_tg()
+            sync_whitelist_background()
         except Exception as e:
             print(f"[ERR] {e}", flush=True)
 

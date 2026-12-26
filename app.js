@@ -25,6 +25,8 @@ let currentConfig = {
   bluemap_url: ''
 };
 let activeWorldMode = 'live';
+let loadedSqUrl = '';
+let loadedBmUrl = '';
 
 function getMapUrls() {
   const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
@@ -258,8 +260,14 @@ async function loadServerState() {
     $('mc-ver-name').textContent = currentConfig.mc_version || '1.20.1 (Fabric)';
 
     const { sq: sqUrl, bm: bmUrl } = getMapUrls();
-    if (sqUrl && $('squaremap-iframe').src !== sqUrl) $('squaremap-iframe').src = sqUrl;
-    if (bmUrl && $('bluemap-iframe').src !== bmUrl) $('bluemap-iframe').src = bmUrl;
+    if (sqUrl && sqUrl !== loadedSqUrl) {
+      loadedSqUrl = sqUrl;
+      $('squaremap-iframe').src = sqUrl;
+    }
+    if (bmUrl && bmUrl !== loadedBmUrl) {
+      loadedBmUrl = bmUrl;
+      $('bluemap-iframe').src = bmUrl;
+    }
     if (activeWorldMode === 'live' && sqUrl) $('squaremap-open-ext').href = sqUrl;
     if (activeWorldMode === 'iso' && bmUrl) $('squaremap-open-ext').href = bmUrl;
     if (!sqUrl && !bmUrl) {

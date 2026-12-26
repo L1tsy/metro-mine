@@ -177,7 +177,11 @@
 
         <!-- Live Isometric / 3D Map (BlueMap) -->
         <div class="chunks-viewport hidden" id="world-iso-viewport">
-          <iframe id="bluemap-iframe" src="about:blank" title="Изометрическая 3D-карта мира (BlueMap)" allow="pointer-lock; fullscreen" allowfullscreen style="width:100%;height:100%;border:none;background:var(--map-bg);"></iframe>
+          <div class="iso-hint-bar" id="iso-hint-bar">
+            <span>🎮 <strong>1-е лицо:</strong> зажми <b>ЛКМ</b> и двигай мышью — осмотр · <b>W A S D</b> — полёт · <b>Space / Shift</b> — вверх / вниз · <b>Колёсико</b> — скорость</span>
+            <button class="iso-hint-close" onclick="document.getElementById('iso-hint-bar').style.display='none'" title="Скрыть подсказку">×</button>
+          </div>
+          <iframe id="bluemap-iframe" src="about:blank" title="Изометрическая 3D-карта мира (BlueMap)" allow="fullscreen" allowfullscreen style="width:100%;height:100%;border:none;background:var(--map-bg);"></iframe>
         </div>
 
         <!-- Offline Chunks + 688 Real MTR Rails Canvas -->
