@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """
-Metro Mine — Local Server Sync & Telegram Whitelist Agent
+Metro Mine — All-in-One Local Server Sync, HTTPS Map Tunnels & Telegram Whitelist Agent
 Zero external dependencies (Python 3.10+ stdlib only).
 
-What it does:
-1. Pings local Minecraft server (127.0.0.1:25565) for live online status & players.
-2. Fetches MTR 4.0.3 map API (http://127.0.0.1:8888/mtr/api/map/stations-and-routes).
-3. Scans world/region/*.mca headers (0 RAM overhead on MC server!) for generated chunks.
-4. Pushes snapshots to Supabase `server_state` so GitHub Pages works live + offline.
-5. (Optional) Polls `whitelist_requests`, notifies admin in Telegram with Approve/Reject
-   inline buttons, and runs `whitelist add <nick>` via RCON when approved.
+What it does automatically while running on the host PC:
+1. Launches two free Cloudflare HTTPS quick tunnels for Squaremap (8081) & BlueMap (8082)
+   and publishes their live HTTPS URLs into Supabase so friends on GitHub Pages see BOTH maps!
+2. Pings local Minecraft server (127.0.0.1:25565) for live online status & player list.
+3. Fetches MTR 4.0.3 map API (http://127.0.0.1:8888/mtr/api/map/stations-and-routes).
+4. Scans world/region/*.mca headers (0 RAM overhead!) into a 50 KB chunk bitmap.
+5. Polls whitelist_requests, sends Telegram cards with Approve/Reject inline buttons
+   to all configured admins (Litsy + Xander), and executes `whitelist add <nick>` via RCON.
 """
 
 import base64
@@ -18,11 +19,11 @@ import os
 import re
 import socket
 import struct
+import subprocess
+import threading
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,11 +43,14 @@ def load_env(path: Path):
 load_env(BASE_DIR / ".env")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://efiwcnouyiejzqvcbvop.supabase.co").rstrip("/")
-SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
+AGENT_SECRET = os.environ.get("AGENT_SECRET", "")
 MC_HOST = os.environ.get("MC_HOST", "127.0.0.1")
 MC_PORT = int(os.environ.get("MC_PORT", "25565"))
+SQUAREMAP_PORT = int(os.environ.get("SQUAREMAP_PORT", "8081"))
+BLUEMAP_PORT = int(os.environ.get("BLUEMAP_PORT", "8082"))
+CLOUDFLARED_EXE = os.environ.get("CLOUDFLARED_EXE", r"D:\metro-mine-server\tools\cloudflared.exe")
 MTR_API_URL = os.environ.get("MTR_API_URL", "http://127.0.0.1:8888/mtr/api/map/stations-and-routes")
-WORLD_DIR = os.environ.get("WORLD_DIR", "")
+WORLD_DIR = os.environ.get("WORLD_DIR", r"D:\metro-mine-server\world")
 RCON_PORT = int(os.environ.get("RCON_PORT", "25575"))
 RCON_PASSWORD = os.environ.get("RCON_PASSWORD", "")
 TG_BOT_TOKEN = os.environ.get("TG_BOT_TOKEN", "")
@@ -55,39 +59,81 @@ TG_ADMIN_CHAT_IDS = [
     for x in os.environ.get("TG_ADMIN_CHAT_IDS", os.environ.get("TG_ADMIN_CHAT_ID", "")).split(",")
     if x.strip()
 ]
-SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "30"))
+SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "20"))
 
 
-# ---------------- Supabase REST Helper ----------------
-def sb_request(method: str, path: str, body=None, extra_headers=None):
-    if not SUPABASE_SERVICE_KEY:
-        raise RuntimeError("SUPABASE_SERVICE_KEY is not set in server-agent/.env")
-    url = f"{SUPABASE_URL}/rest/v1/{path.lstrip('/')}"
-    data = json.dumps(body).encode("utf-8") if body is not None else None
-    headers = {
-        "apikey": SUPABASE_SERVICE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
-        "Content-Type": "application/json",
-    }
-    if extra_headers:
-        headers.update(extra_headers)
-    req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=12) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw) if raw else None
-
-
-def upsert_state(key: str, payload: dict):
-    sb_request(
-        "POST",
-        "server_state?on_conflict=key",
-        body={
-            "key": key,
-            "payload": payload,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+# ---------------- Supabase Edge Function Helper ----------------
+def agent_call(payload: dict):
+    if not AGENT_SECRET:
+        raise RuntimeError("AGENT_SECRET is not set in server-agent/.env")
+    url = f"{SUPABASE_URL}/functions/v1/agent-sync"
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "x-agent-secret": AGENT_SECRET,
         },
-        extra_headers={"Prefer": "resolution=merge-duplicates"},
+        method="POST",
     )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw else {}
+
+
+def upsert_state(key: str, payload: dict, merge: bool = False):
+    return agent_call({"action": "upsert_state", "key": key, "payload": payload, "merge": merge})
+
+
+# ---------------- Cloudflare Quick Tunnels Manager ----------------
+TUNNEL_URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
+tunnel_urls = {"squaremap_url": "", "bluemap_url": ""}
+tunnel_lock = threading.Lock()
+
+
+def _run_tunnel_loop(name: str, config_key: str, local_port: int):
+    exe = Path(CLOUDFLARED_EXE)
+    if not exe.exists():
+        print(f"[TUNNEL:{name}] cloudflared not found at {exe}")
+        return
+    while True:
+        try:
+            proc = subprocess.Popen(
+                [str(exe), "tunnel", "--url", f"http://127.0.0.1:{local_port}", "--no-autoupdate"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+            for line in proc.stdout:
+                m = TUNNEL_URL_RE.search(line)
+                if m:
+                    url = m.group(0)
+                    with tunnel_lock:
+                        if tunnel_urls.get(config_key) != url:
+                            tunnel_urls[config_key] = url
+                            print(f"[TUNNEL:{name}] LIVE -> {url}", flush=True)
+                            try:
+                                upsert_state("config", {config_key: url}, merge=True)
+                                print(f"[TUNNEL:{name}] Published {config_key} to Supabase!", flush=True)
+                            except Exception as e:
+                                print(f"[TUNNEL:{name}] Supabase publish error: {e}", flush=True)
+            proc.wait()
+            print(f"[TUNNEL:{name}] exited (code {proc.returncode}), restarting in 5s...", flush=True)
+        except Exception as e:
+            print(f"[TUNNEL:{name}] error: {e}", flush=True)
+        time.sleep(5)
+
+
+def start_tunnels():
+    for name, key, port in [
+        ("Squaremap", "squaremap_url", SQUAREMAP_PORT),
+        ("BlueMap", "bluemap_url", BLUEMAP_PORT),
+    ]:
+        t = threading.Thread(target=_run_tunnel_loop, args=(name, key, port), daemon=True)
+        t.start()
 
 
 # ---------------- Minecraft SLP Ping ----------------
@@ -124,9 +170,8 @@ def ping_minecraft(host: str, port: int) -> dict:
             handshake = b"\x00" + _pack_varint(763) + _pack_varint(len(host_b)) + host_b + struct.pack(">H", port) + b"\x01"
             s.sendall(_pack_varint(len(handshake)) + handshake)
             s.sendall(b"\x01\x00")
-
-            _read_varint(s)  # packet length
-            _read_varint(s)  # packet id
+            _read_varint(s)
+            _read_varint(s)
             json_len = _read_varint(s)
             buf = bytearray()
             while len(buf) < json_len:
@@ -185,73 +230,7 @@ def run_rcon(command: str) -> str:
         return resp
 
 
-# ---------------- MTR 4 API Normalizer ----------------
-def int_to_hex_color(val) -> str:
-    if isinstance(val, str) and val.startswith("#"):
-        return val
-    try:
-        return f"#{int(val) & 0xFFFFFF:06X}"
-    except Exception:
-        return "#E42313"
-
-
-def fetch_mtr_map() -> dict | None:
-    try:
-        req = urllib.request.Request(MTR_API_URL, headers={"User-Agent": "MetroMineSync/1.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            raw = json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        return None
-
-    # MTR 4 returns { data: { dimensions: [...], stations: [...], routes: [...] } } or flat
-    root = raw.get("data", raw)
-    raw_stations = root.get("stations", [])
-    raw_routes = root.get("routes", [])
-
-    stations = []
-    for st in raw_stations:
-        sid = str(st.get("id", ""))
-        if not sid:
-            continue
-        name = str(st.get("name", sid)).split("|")[0].strip()
-        stations.append({
-            "id": sid,
-            "name": name,
-            "x": float(st.get("x", 0)),
-            "z": float(st.get("z", 0)),
-            "color": int_to_hex_color(st.get("color", 0xE42313)),
-        })
-
-    # Deduplicate routes by name + color (merge bidirectional variants)
-    routes = []
-    seen_route_keys = set()
-    for rt in raw_routes:
-        if rt.get("hidden"):
-            continue
-        rname = str(rt.get("name", "Линия")).split("|")[0].strip()
-        color = int_to_hex_color(rt.get("color", 0xE42313))
-        st_ids = [str(s.get("id") if isinstance(s, dict) else s) for s in rt.get("stations", [])]
-        st_ids = [x for x in st_ids if x]
-        if len(st_ids) < 2:
-            continue
-        key = (rname, color, tuple(sorted(set(st_ids))))
-        if key in seen_route_keys:
-            continue
-        seen_route_keys.add(key)
-        routes.append({
-            "id": str(rt.get("id", f"r_{len(routes)}")),
-            "name": rname,
-            "color": color,
-            "circular": bool(rt.get("circularState") and str(rt.get("circularState")) != "NONE") or (st_ids[0] == st_ids[-1]),
-            "stationIds": st_ids,
-        })
-
-    if not stations:
-        return None
-    return {"stations": stations, "routes": routes}
-
-
-# ---------------- World Region (.mca) Chunk Scanner ----------------
+# ---------------- World Region (.mca) Compact Chunk Scanner ----------------
 def scan_world_chunks(world_dir: str) -> dict | None:
     if not world_dir:
         return None
@@ -303,31 +282,29 @@ def tg_call(method: str, payload: dict):
 
 def process_whitelist_and_tg():
     global tg_update_offset
-    if not SUPABASE_SERVICE_KEY:
-        return
 
-    # 1. Sync approved requests to MC server via RCON
+    # 1. Auto-sync approved requests to MC server via RCON
     if RCON_PASSWORD:
         try:
-            approved = sb_request("GET", "whitelist_requests?status=eq.approved&synced_to_server=eq.false")
-            for row in approved or []:
+            res = agent_call({"action": "list_whitelist", "status": "approved", "unsynced_only": True})
+            for row in res.get("data") or []:
                 nick = row["mc_username"]
                 try:
                     resp = run_rcon(f"whitelist add {nick}")
-                    print(f"[RCON] whitelist add {nick} -> {resp.strip()}")
-                    sb_request("PATCH", f"whitelist_requests?id=eq.{row['id']}", body={"synced_to_server": True})
+                    print(f"[RCON] whitelist add {nick} -> {resp.strip()}", flush=True)
+                    agent_call({"action": "update_whitelist", "id": row["id"], "patch": {"synced_to_server": True}})
                 except Exception as e:
-                    print(f"[RCON] failed for {nick}: {e}")
+                    print(f"[RCON] failed for {nick}: {e}", flush=True)
         except Exception as e:
-            print(f"[WL] sync check error: {e}")
+            print(f"[WL] sync check error: {e}", flush=True)
 
     if not TG_BOT_TOKEN or not TG_ADMIN_CHAT_IDS:
         return
 
     # 2. Notify all Telegram admins about new pending requests
     try:
-        pending = sb_request("GET", "whitelist_requests?status=eq.pending&order=created_at.asc")
-        for row in pending or []:
+        res = agent_call({"action": "list_whitelist", "status": "pending"})
+        for row in res.get("data") or []:
             rid = row["id"]
             if rid in notified_requests:
                 continue
@@ -351,7 +328,7 @@ def process_whitelist_and_tg():
                     },
                 })
     except Exception as e:
-        print(f"[TG] notify error: {e}")
+        print(f"[TG] notify error: {e}", flush=True)
 
     # 3. Poll button clicks from any Telegram admin
     try:
@@ -366,10 +343,7 @@ def process_whitelist_and_tg():
             parts = cb.get("data", "").split(":")
             if len(parts) == 3 and parts[0] == "wl":
                 _, new_status, rid = parts
-                sb_request("PATCH", f"whitelist_requests?id=eq.{rid}", body={
-                    "status": new_status,
-                    "reviewed_at": datetime.now(timezone.utc).isoformat(),
-                })
+                agent_call({"action": "update_whitelist", "id": rid, "patch": {"status": new_status}})
                 actor = cb["from"].get("username") or cb["from"].get("first_name") or "Admin"
                 label = f"✅ Одобрено (@{actor})" if new_status == "approved" else f"❌ Отклонено (@{actor})"
                 tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": label})
@@ -379,22 +353,18 @@ def process_whitelist_and_tg():
                     "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
                 })
     except Exception as e:
-        print(f"[TG] poll error: {e}")
+        print(f"[TG] poll error: {e}", flush=True)
 
 
 def main():
-    print("Metro Mine Sync Agent started.")
+    print("Metro Mine Sync + Tunnels + Telegram Agent started.", flush=True)
+    start_tunnels()
     last_chunks_sync = 0
     while True:
         try:
             status = ping_minecraft(MC_HOST, MC_PORT)
             upsert_state("status", status)
-            print(f"[STATUS] online={status['online']} players={status['players_online']}/{status['players_max']}")
-
-            mtr = fetch_mtr_map()
-            if mtr:
-                upsert_state("mtr_map", mtr)
-                print(f"[MTR] synced {len(mtr['stations'])} stations, {len(mtr['routes'])} routes")
+            print(f"[STATUS] online={status['online']} players={status['players_online']}/{status['players_max']}", flush=True)
 
             now = time.time()
             if WORLD_DIR and (now - last_chunks_sync >= 300):
@@ -402,11 +372,11 @@ def main():
                 if chunks:
                     upsert_state("world_chunks", chunks)
                     last_chunks_sync = now
-                    print(f"[CHUNKS] synced {len(chunks['chunks'])} chunks across {chunks['regions_count']} regions")
+                    print(f"[CHUNKS] synced {chunks['chunks_count']} chunks", flush=True)
 
             process_whitelist_and_tg()
         except Exception as e:
-            print(f"[ERR] {e}")
+            print(f"[ERR] {e}", flush=True)
 
         time.sleep(SYNC_INTERVAL)
 

@@ -20,8 +20,19 @@ let currentConfig = {
   radmin_network: 'Metro Mine',
   mc_version: '1.20.1 (Fabric)',
   mods_url: '',
-  resourcepacks_url: ''
+  resourcepacks_url: '',
+  squaremap_url: '',
+  bluemap_url: ''
 };
+let activeWorldMode = 'live';
+
+function getMapUrls() {
+  const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  return {
+    sq: currentConfig.squaremap_url || (isLocal ? 'http://localhost:8081' : ''),
+    bm: currentConfig.bluemap_url || (isLocal ? 'http://localhost:8082' : '')
+  };
+}
 let selectedStationForPopover = null;
 
 /* ---------------- Theme Management ---------------- */
@@ -246,13 +257,12 @@ async function loadServerState() {
     $('radmin-net-name').textContent = currentConfig.radmin_network || 'Metro Mine';
     $('mc-ver-name').textContent = currentConfig.mc_version || '1.20.1 (Fabric)';
 
-    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    const sqUrl = currentConfig.squaremap_url || (isLocal ? 'http://localhost:8081' : '');
-    const bmUrl = currentConfig.bluemap_url || (isLocal ? 'http://localhost:8082' : '');
-    if (sqUrl) $('squaremap-iframe').src = sqUrl;
-    if (bmUrl) $('bluemap-iframe').src = bmUrl;
-    if (!isLocal && !sqUrl && !bmUrl) {
-      // On GitHub Pages without a public map tunnel yet, default World tab to offline Chunks + 688 Rails
+    const { sq: sqUrl, bm: bmUrl } = getMapUrls();
+    if (sqUrl && $('squaremap-iframe').src !== sqUrl) $('squaremap-iframe').src = sqUrl;
+    if (bmUrl && $('bluemap-iframe').src !== bmUrl) $('bluemap-iframe').src = bmUrl;
+    if (activeWorldMode === 'live' && sqUrl) $('squaremap-open-ext').href = sqUrl;
+    if (activeWorldMode === 'iso' && bmUrl) $('squaremap-open-ext').href = bmUrl;
+    if (!sqUrl && !bmUrl) {
       $('world-mode-chunks')?.click();
     }
 
@@ -535,6 +545,7 @@ function init() {
 
   // World map mode switcher (Top-down Squaremap vs Isometric 3D BlueMap vs Offline Chunks + 688 Rails)
   const setWorldMode = (mode) => {
+    activeWorldMode = mode;
     const isLive = mode === 'live';
     const isIso = mode === 'iso';
     const isChunks = mode === 'chunks';
@@ -546,8 +557,9 @@ function init() {
     $('chunks-viewport').classList.toggle('hidden', !isChunks);
     $('world-live-tools').style.display = (isLive || isIso) ? 'flex' : 'none';
     $('chunks-canvas-tools').style.display = isChunks ? 'flex' : 'none';
-    if (isLive) $('squaremap-open-ext').href = 'http://localhost:8081';
-    if (isIso) $('squaremap-open-ext').href = 'http://localhost:8082';
+    const { sq, bm } = getMapUrls();
+    if (isLive && sq) $('squaremap-open-ext').href = sq;
+    if (isIso && bm) $('squaremap-open-ext').href = bm;
     if (isChunks) setTimeout(() => chunksRenderer?.resize(), 30);
   };
   $('world-mode-live').addEventListener('click', () => setWorldMode('live'));
