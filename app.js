@@ -20,8 +20,8 @@ let currentConfig = {
   radmin_network: 'MetroMine MTR',
   radmin_password: '123123',
   mc_version: '1.20.1 (Fabric)',
-  mods_url: '',
-  resourcepacks_url: '',
+  mods_url: 'https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G',
+  resourcepacks_url: 'https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G',
   squaremap_url: '',
   bluemap_url: ''
 };

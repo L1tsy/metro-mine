@@ -356,7 +356,8 @@ def format_connect_text() -> str:
     return (
         "🔌 <b>Как подключиться к Metro Mine</b>\n\n"
         "1️⃣ Установи <b>Minecraft 1.20.1 + Fabric</b> (выдели 6–8 ГБ ОЗУ).\n"
-        "2️⃣ Скачай сборку модов и ресурспаки на портале (или у админов).\n"
+        "2️⃣ Скачай готовую сборку (моды + ресурспаки + инструкция):\n"
+        "   https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G\n"
         "3️⃣ Зайди в <b>Radmin VPN</b>:\n"
         "   • Сеть: <code>MetroMine MTR</code>\n"
         "   • Пароль: <code>123123</code>\n"
