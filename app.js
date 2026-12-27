@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm';
+const { createClient } = window.supabase;
 import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=10';
 import { ChunksMapRenderer } from './chunks-map.js?v=4';
 
