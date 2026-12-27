@@ -591,9 +591,9 @@ export class MetroMapRenderer {
     gRoot.append(gLines, gStations, gBadges, gLabels);
 
     const hasDim = Boolean(this.activeLineId || this.highlightedPath);
-    const cornerR = this.eraStyle === '2003' ? 18 : (this.eraStyle === '2015' ? 46 : 38);
-    const stationCornerR = this.eraStyle === '2003' ? 8 : (this.eraStyle === '2015' ? 16 : 14);
-    const baseStroke = this.eraStyle === '2003' ? 9 : 10;
+    const cornerR = this.eraStyle === '2003' ? 14 : (this.eraStyle === '2015' ? 46 : 38);
+    const stationCornerR = this.eraStyle === '2003' ? 6 : (this.eraStyle === '2015' ? 16 : 14);
+    const baseStroke = this.eraStyle === '2003' ? 10 : 10;
 
     // 1. Draw Smooth Continuous Routes (one continuous polyline per route -> smooth rounded corners everywhere!)
     for (const route of this.data.routes || []) {
@@ -786,17 +786,17 @@ export class MetroMapRenderer {
       } else if (this.eraStyle === '2003') {
         if (isTransfer) {
           const count = Math.min(uniqueRoutes.length, 3);
-          const spread = 14;
-          const pillW = (count - 1) * spread + 24;
+          const spread = 16;
+          const pillW = (count - 1) * spread + 26;
           const pill = document.createElementNS(ns, 'rect');
           pill.setAttribute('x', (rep.sx - pillW / 2).toFixed(1));
-          pill.setAttribute('y', (rep.sy - 12).toFixed(1));
+          pill.setAttribute('y', (rep.sy - 13).toFixed(1));
           pill.setAttribute('width', pillW.toFixed(1));
-          pill.setAttribute('height', '24');
-          pill.setAttribute('rx', '12');
+          pill.setAttribute('height', '26');
+          pill.setAttribute('rx', '13');
           pill.setAttribute('fill', '#ffffff');
           pill.setAttribute('stroke', '#111111');
-          pill.setAttribute('stroke-width', '2.6');
+          pill.setAttribute('stroke-width', '2.8');
           pill.setAttribute('opacity', String(op));
           pill.classList.add('metro-station-hit');
           pill.addEventListener('click', onClick);
@@ -807,8 +807,10 @@ export class MetroMapRenderer {
             const dot = document.createElementNS(ns, 'circle');
             dot.setAttribute('cx', (rep.sx + dx).toFixed(1));
             dot.setAttribute('cy', rep.sy.toFixed(1));
-            dot.setAttribute('r', '6.8');
+            dot.setAttribute('r', '7.2');
             dot.setAttribute('fill', uniqueRoutes[k]?.color || '#E42313');
+            dot.setAttribute('stroke', '#111111');
+            dot.setAttribute('stroke-width', '1.4');
             dot.setAttribute('opacity', String(op));
             dot.style.pointerEvents = 'none';
             gStations.appendChild(dot);
@@ -817,10 +819,10 @@ export class MetroMapRenderer {
           const dot = document.createElementNS(ns, 'circle');
           dot.setAttribute('cx', rep.sx.toFixed(1));
           dot.setAttribute('cy', rep.sy.toFixed(1));
-          dot.setAttribute('r', '7.8');
+          dot.setAttribute('r', '7.6');
           dot.setAttribute('fill', uniqueRoutes[0]?.color || '#E42313');
-          dot.setAttribute('stroke', 'var(--map-bg)');
-          dot.setAttribute('stroke-width', '2.2');
+          dot.setAttribute('stroke', '#111111');
+          dot.setAttribute('stroke-width', '1.5');
           dot.setAttribute('opacity', String(op));
           dot.classList.add('metro-station-hit');
           dot.addEventListener('click', onClick);
