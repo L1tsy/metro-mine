@@ -203,10 +203,13 @@ function populateMetroUI(data) {
     item.setAttribute('aria-pressed', 'false');
     item.className = 'line-item';
     item.dataset.lineId = r.id;
+    const intTxt = r.intervalSec
+      ? (r.intervalSec < 85 ? '~1 мин' : r.intervalSec < 110 ? '~1,5 мин' : `~${Math.round(r.intervalSec / 60)} мин`)
+      : '';
     item.innerHTML = `
       ${lineBadge({ ...r, number: num })}
       <span>${escapeHtml(r.name)}</span>
-      <span class="line-count">${quantity((r.stationIds || []).length, 'станция', 'станции', 'станций')}</span>
+      <span class="line-count">${quantity((r.stationIds || []).length, 'станция', 'станции', 'станций')}${intTxt ? ` · ${intTxt}` : ''}</span>
     `;
     item.addEventListener('click', () => {
       metroRenderer.setActiveLine(r.id);
