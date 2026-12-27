@@ -150,6 +150,20 @@ export class ChunksMapRenderer {
       }
       ctx.stroke();
 
+      // Region labels (r.X.Z) on 512x512 grid
+      if (this.cam.scale >= 0.08) {
+        ctx.font = "500 10px 'Onest', sans-serif";
+        ctx.fillStyle = gridColor;
+        const rStartX = Math.floor(topLeft.x / 512) * 512;
+        const rStartZ = Math.floor(topLeft.z / 512) * 512;
+        for (let rx = rStartX; rx <= botRight.x; rx += 512) {
+          for (let rz = rStartZ; rz <= botRight.z; rz += 512) {
+            const rp = this.worldToScreen(rx + 12, rz + 18);
+            ctx.fillText(`r.${rx >> 9}.${rz >> 9}`, rp.x, rp.y);
+          }
+        }
+      }
+
       // Origin crosshair (0, 0)
       const origin = this.worldToScreen(0, 0);
       ctx.strokeStyle = 'rgba(228, 35, 19, 0.35)';
@@ -177,44 +191,71 @@ export class ChunksMapRenderer {
       }
     }
 
-    // 3. Metro Overlay (exact world coordinates: real 688 rails + colored lines + stations)
+    // 3. Metro Overlay (exact world coordinates: real curved MTR 4 rails + stations)
     if (this.showMetro && this.metroData) {
-      // Draw actual physical MTR rail segments from world/mtr/rails!
-      if (Array.isArray(this.metroData.rails) && this.metroData.rails.length > 0) {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-        if (document.documentElement.getAttribute('data-theme') !== 'dark') {
-          ctx.strokeStyle = 'rgba(20, 24, 33, 0.35)';
+      if (Array.isArray(this.metroData.railCurves) && this.metroData.railCurves.length > 0) {
+        // Draw real curved MTR 4 rail paths (exact curves, switches, turnbacks, depots!)
+        const byColor = new Map();
+        for (const rc of this.metroData.railCurves) {
+          const c = rc.c || '#94A3B8';
+          if (!byColor.has(c)) byColor.set(c, []);
+          byColor.get(c).push(rc.p);
         }
-        ctx.lineWidth = Math.max(1.2, Math.min(2.6, this.cam.scale * 4));
-        ctx.beginPath();
-        for (const [x1, z1, x2, z2] of this.metroData.rails) {
-          const p1 = this.worldToScreen(x1, z1);
-          const p2 = this.worldToScreen(x2, z2);
-          ctx.moveTo(p1.x, p1.y);
-          ctx.lineTo(p2.x, p2.y);
-        }
-        ctx.stroke();
-      }
-
-      const stById = new Map((this.metroData.stations || []).map(s => [s.id, s]));
-
-      for (const route of this.metroData.routes || []) {
-        const pts = (route.stationIds || []).map(id => stById.get(id)).filter(Boolean);
-        if (pts.length < 2) continue;
-        ctx.strokeStyle = route.color || '#E42313';
-        ctx.lineWidth = 3.2;
+        const lw = Math.max(2.0, Math.min(4.2, this.cam.scale * 5.2));
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.beginPath();
-        pts.forEach((st, idx) => {
-          const p = this.worldToScreen(st.x, st.z);
-          if (idx === 0) ctx.moveTo(p.x, p.y);
-          else ctx.lineTo(p.x, p.y);
-        });
-        ctx.stroke();
+
+        // Draw depot/service rails first underneath passenger lines
+        const order = ['#94A3B8', ...[...byColor.keys()].filter(k => k !== '#94A3B8')];
+        for (const col of order) {
+          const list = byColor.get(col);
+          if (!list) continue;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = col === '#94A3B8' ? Math.max(1.2, lw * 0.65) : lw;
+          ctx.beginPath();
+          for (const flat of list) {
+            for (let i = 0; i < flat.length; i += 2) {
+              const p = this.worldToScreen(flat[i], flat[i + 1]);
+              if (i === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            }
+          }
+          ctx.stroke();
+        }
+      } else {
+        // Fallback: straight chords if railCurves not present
+        if (Array.isArray(this.metroData.rails) && this.metroData.rails.length > 0) {
+          ctx.strokeStyle = document.documentElement.getAttribute('data-theme') === 'dark'
+            ? 'rgba(255, 255, 255, 0.45)' : 'rgba(20, 24, 33, 0.35)';
+          ctx.lineWidth = Math.max(1.2, Math.min(2.6, this.cam.scale * 4));
+          ctx.beginPath();
+          for (const [x1, z1, x2, z2] of this.metroData.rails) {
+            const p1 = this.worldToScreen(x1, z1);
+            const p2 = this.worldToScreen(x2, z2);
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+          }
+          ctx.stroke();
+        }
+        const stById = new Map((this.metroData.stations || []).map(s => [s.id, s]));
+        for (const route of this.metroData.routes || []) {
+          const pts = (route.stationIds || []).map(id => stById.get(id)).filter(Boolean);
+          if (pts.length < 2) continue;
+          ctx.strokeStyle = route.color || '#E42313';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          pts.forEach((st, idx) => {
+            const p = this.worldToScreen(st.x, st.z);
+            if (idx === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          });
+          ctx.stroke();
+        }
       }
 
-      ctx.font = "600 11px 'Golos Text', sans-serif";
+      ctx.font = "600 11px 'Onest', sans-serif";
       for (const st of this.metroData.stations || []) {
         const p = this.worldToScreen(st.x, st.z);
         if (p.x < -50 || p.x > this.width + 50 || p.y < -50 || p.y > this.height + 50) continue;
