@@ -47,37 +47,30 @@ function wrapStationName(name) {
  * Label anchor codes: 'R' (right), 'L' (left), 'T' (top), 'B' (bottom), 'TL', 'TR', 'BL', 'BR'
  */
 const ERA_LAYOUTS = {
-  // 2015 БИРМАН: airy, balanced geometry, exact 45° diagonals & smooth sweeping turns
+  // 2015 Бирман
   '2015': {
-    // Зелёная линия (2): вертикаль с юга -> плавный поворот -> идеально прямая 45° диагональ на северо-восток
-    'кировская':               { x: -340, y:  290, dir: 'R' },
-    'красное поле':            { x: -340, y:  200, dir: 'R' },
-    'коминтерновская':         { x: -340, y:  100, dir: 'TL' },
-    'проспект независимости':  { x: -240, y:    0, dir: 'TL' },
-    'полянка':                 { x: -140, y: -100, dir: 'TL' },
-    'речная':                  { x:  -50, y: -190, dir: 'TL' },
-    'горняк':                  { x:   40, y: -280, dir: 'TL' },
-    'островная':               { x:  130, y: -370, dir: 'TL' },
-    'проспект дружбы':         { x:  220, y: -460, dir: 'TL' },
-    'приморская':              { x:  310, y: -550, dir: 'R' },
-
-    // Красная линия (1): Полянка -> Дачная -> плавный 45° поворот в Вишнёвую -> вертикаль -> плавный 45° поворот в Высотово -> Горный Сити
-    'дачная':                  { x:  -30, y: -100, dir: 'T' },
-    'вишневая':                { x:  100, y:  -50, dir: 'BL' },
-    'спавн':                   { x:  100, y:   35, dir: 'R' },
-    'морская':                 { x:  100, y:  115, dir: 'R' },
-    'монумент':                { x:  100, y:  195, dir: 'R' },
-    'высотово':                { x:  145, y:  310, dir: 'B' },
-    'александровская':         { x:  275, y:  310, dir: 'T' },
-    'горный сити':             { x:  400, y:  310, dir: 'T' },
-
-    // Синяя линия (3): Коммуна -> Коминтерновская -> 45° диагональ -> Гвардейская -> Высотово
-    'коммуна':                 { x: -480, y:  100, dir: 'B' },
-    'ленинский парк':          { x: -195, y:  245, dir: 'BL' },
-    'гвардейская':             { x:  -10, y:  310, dir: 'B' },
-
-    // Трамвай №1 (Т1): плавный 45° выезд вверх-вправо от Вишнёвой к Сельской
-    'сельская':                { x:  260, y: -105, dir: 'T' }
+    'кировская':                 { x: -315, y:  220, dir: 'L' },
+    'красное поле':              { x: -315, y:  145, dir: 'L' },
+    'коминтерновская':           { x: -315, y:   70, dir: 'TL' },
+    'проспект независимости':    { x: -232, y:  -13, dir: 'TL' },
+    'полянка':                   { x: -149, y:  -96, dir: 'TL' },
+    'речная':                    { x:  -86, y: -159, dir: 'TL' },
+    'горняк':                    { x:  -23, y: -222, dir: 'TL' },
+    'островная':                 { x:   40, y: -285, dir: 'TL' },
+    'проспект дружбы':           { x:  103, y: -348, dir: 'TL' },
+    'приморская':                { x:  166, y: -411, dir: 'R' },
+    'дачная':                    { x:  -10, y:  -96, dir: 'T' },
+    'вишневая':                  { x:  112, y:  -50, dir: 'BL' },
+    'спавн':                     { x:  112, y:   12, dir: 'R' },
+    'морская':                   { x:  112, y:   76, dir: 'R' },
+    'монумент':                  { x:  112, y:  140, dir: 'R' },
+    'высотово':                  { x:  154, y:  240, dir: 'B' },
+    'александровская':           { x:  310, y:  240, dir: 'T' },
+    'горный сити':               { x:  478, y:  240, dir: 'T' },
+    'коммуна':                   { x: -475, y:   70, dir: 'B' },
+    'ленинский парк':            { x: -195, y:  190, dir: 'TR' },
+    'гвардейская':               { x:  -30, y:  240, dir: 'B' },
+    'сельская':                  { x:  355, y: -105, dir: 'T' }
   },
 
   // 2003 КЛАССИКА: компактная схема с ровным столбцом на севере и аккуратными 45° поворотами
@@ -89,10 +82,10 @@ const ERA_LAYOUTS = {
     'проспект независимости':  { x: -220, y:   20, dir: 'TL' },
     'полянка':                 { x: -120, y:  -80, dir: 'TL' },
     'речная':                  { x:  -30, y: -170, dir: 'TL' },
-    'горняк':                  { x:   20, y: -290, dir: 'L' },
-    'островная':               { x:   20, y: -360, dir: 'L' },
-    'проспект дружбы':         { x:   20, y: -430, dir: 'L' },
-    'приморская':              { x:   20, y: -500, dir: 'L' },
+    'горняк':                  { x:   20, y: -250, dir: 'L' },
+    'островная':               { x:   20, y: -302, dir: 'L' },
+    'проспект дружбы':         { x:   20, y: -354, dir: 'L' },
+    'приморская':              { x:   20, y: -406, dir: 'L' },
 
     // Красная линия (1): аккуратные 45° повороты у Вишнёвой и Высотово
     'дачная':                  { x:  -10, y:  -80, dir: 'T' },
@@ -101,8 +94,8 @@ const ERA_LAYOUTS = {
     'морская':                 { x:  120, y:  110, dir: 'R' },
     'монумент':                { x:  120, y:  180, dir: 'R' },
     'высотово':                { x:  160, y:  260, dir: 'B' },
-    'александровская':         { x:  280, y:  260, dir: 'T' },
-    'горный сити':             { x:  400, y:  260, dir: 'T' },
+    'александровская':         { x:  295, y:  260, dir: 'T' },
+    'горный сити':             { x:  455, y:  260, dir: 'T' },
 
     // Синяя линия (3)
     'коммуна':                 { x: -450, y:  120, dir: 'B' },
@@ -124,7 +117,7 @@ const ERA_LAYOUTS = {
     'речная':                  { x:  -40, y: -190, dir: 'TL' },
     'горняк':                  { x:   95, y: -245, dir: 'T' },
     'островная':               { x:  210, y: -245, dir: 'T' },
-    'проспект дружбы':         { x:  325, y: -245, dir: 'T' },
+    'проспект дружбы':         { x:  325, y: -245, dir: 'B' },
     'приморская':              { x:  440, y: -245, dir: 'T' },
 
     // Красная линия (1): мягкие 45° повороты в Вишнёвую и Высотово
@@ -135,7 +128,7 @@ const ERA_LAYOUTS = {
     'монумент':                { x:  140, y:  190, dir: 'R' },
     'высотово':                { x:  180, y:  270, dir: 'B' },
     'александровская':         { x:  310, y:  270, dir: 'T' },
-    'горный сити':             { x:  440, y:  270, dir: 'T' },
+    'горный сити':             { x:  440, y:  270, dir: 'B' },
 
     // Синяя линия (3)
     'коммуна':                 { x: -490, y:  100, dir: 'B' },
@@ -144,6 +137,55 @@ const ERA_LAYOUTS = {
 
     // Трамвай №1: плавный поворот вверх-вправо к Сельской
     'сельская':                { x:  310, y: -105, dir: 'T' }
+  }
+};
+
+const NARROW_2015 = {
+    'кировская':                 { x: -165, y:  218, dir: 'L' },
+    'красное поле':              { x: -165, y:  152, dir: 'L' },
+    'коминтерновская':           { x: -165, y:   86, dir: 'TL' },
+    'проспект независимости':    { x: -112, y:   33, dir: 'TL' },
+    'полянка':                   { x:  -59, y:  -20, dir: 'TL' },
+    'речная':                    { x:   -7, y:  -72, dir: 'TL' },
+    'горняк':                    { x:   45, y: -124, dir: 'TL' },
+    'островная':                 { x:   97, y: -176, dir: 'TL' },
+    'проспект дружбы':           { x:  149, y: -228, dir: 'TL' },
+    'приморская':                { x:  201, y: -280, dir: 'R' },
+    'дачная':                    { x:   18, y:  -20, dir: 'T' },
+    'вишневая':                  { x:   84, y:   10, dir: 'BL' },
+    'спавн':                     { x:   84, y:   59, dir: 'R' },
+    'морская':                   { x:   84, y:  108, dir: 'R' },
+    'монумент':                  { x:   84, y:  157, dir: 'R' },
+    'высотово':                  { x:  110, y:  220, dir: 'B' },
+    'александровская':           { x:  189, y:  220, dir: 'T' },
+    'горный сити':               { x:  292, y:  220, dir: 'B' },
+    'коммуна':                   { x: -286, y:   86, dir: 'B' },
+    'ленинский парк':            { x:  -82, y:  169, dir: 'TR' },
+    'гвардейская':               { x:  -12, y:  220, dir: 'B' },
+    'сельская':                  { x:  247, y:  -26, dir: 'T' }
+};
+
+// Keep the classic vertical and modern horizontal branches on small screens.
+const NARROW_LAYOUTS = {
+  '2015': NARROW_2015,
+  '2003': {
+    ...NARROW_2015,
+    'дачная':           { x:  30, y:  -20, dir: 'T' },
+    'речная':           { x: -10, y:  -69, dir: 'TL' },
+    'горняк':           { x:  15, y: -150, dir: 'L' },
+    'островная':        { x:  15, y: -206, dir: 'L' },
+    'проспект дружбы':  { x:  15, y: -262, dir: 'L' },
+    'приморская':       { x:  15, y: -318, dir: 'L' }
+  },
+  '2020': {
+    ...NARROW_2015,
+    'речная':           { x:  12, y:  -91, dir: 'TL' },
+    'горняк':           { x: 115, y: -143, dir: 'T' },
+    'островная':        { x: 175, y: -143, dir: 'B' },
+    'проспект дружбы':  { x: 235, y: -143, dir: 'T' },
+    'приморская':       { x: 295, y: -143, dir: 'B' },
+    'красное поле':     { x:-230, y:  151, dir: 'BR' },
+    'кировская':        { x:-295, y:  216, dir: 'R' }
   }
 };
 
@@ -257,7 +299,8 @@ export class MetroMapRenderer {
     const routes = this.data.routes || [];
     if (!stations.length) return;
 
-    const preset = ERA_LAYOUTS[this.eraStyle] || ERA_LAYOUTS['2015'];
+    this.narrow = window.matchMedia('(max-width: 680px)').matches;
+    const preset = (this.narrow ? NARROW_LAYOUTS : ERA_LAYOUTS)[this.eraStyle];
 
     // Merge co-located / same-name transfer stations into unified hubs
     const visited = new Set();
@@ -550,7 +593,7 @@ export class MetroMapRenderer {
     const hasDim = Boolean(this.activeLineId || this.highlightedPath);
     const cornerR = this.eraStyle === '2003' ? 18 : (this.eraStyle === '2015' ? 46 : 38);
     const stationCornerR = this.eraStyle === '2003' ? 8 : (this.eraStyle === '2015' ? 16 : 14);
-    const baseStroke = this.eraStyle === '2015' ? 8.5 : (this.eraStyle === '2003' ? 9 : 10);
+    const baseStroke = this.eraStyle === '2003' ? 9 : 10;
 
     // 1. Draw Smooth Continuous Routes (one continuous polyline per route -> smooth rounded corners everywhere!)
     for (const route of this.data.routes || []) {
@@ -622,26 +665,25 @@ export class MetroMapRenderer {
           const dx = end.pt.x - end.prev.x;
           const dy = end.pt.y - end.prev.y;
           const len = Math.hypot(dx, dy) || 1;
-          const bx = end.pt.x + (dx / len) * 32;
-          const by = end.pt.y + (dy / len) * 32;
+          const bx = end.pt.x + (dx / len) * 36;
+          const by = end.pt.y + (dy / len) * 36;
 
           if (this.eraStyle !== '2003') {
             const bg = document.createElementNS(ns, 'circle');
             bg.setAttribute('cx', bx.toFixed(1));
             bg.setAttribute('cy', by.toFixed(1));
-            bg.setAttribute('r', '11');
+            bg.setAttribute('r', '15');
             bg.setAttribute('fill', route.color || '#E42313');
             bg.setAttribute('opacity', String(baseOpacity));
             gBadges.appendChild(bg);
           }
           const num = document.createElementNS(ns, 'text');
           num.setAttribute('x', bx.toFixed(1));
-          num.setAttribute('y', (by + 4).toFixed(1));
+          num.setAttribute('y', (by + 5.3).toFixed(1));
           num.setAttribute('text-anchor', 'middle');
-          num.setAttribute('font-family', this.eraStyle === '2015' ? "'PT Sans', sans-serif" : "'Golos Text', 'PT Sans', sans-serif");
-          num.setAttribute('font-size', this.eraStyle === '2003' ? '14' : '11.5');
+          num.setAttribute('font-size', route.number === 'Т1' ? '14' : '16');
           num.setAttribute('font-weight', '700');
-          num.setAttribute('fill', this.eraStyle === '2003' ? (route.color || '#E42313') : '#ffffff');
+          num.setAttribute('fill', this.eraStyle === '2003' ? (route.color || '#E42313') : (route.color?.toUpperCase() === '#F5B800' ? '#322300' : '#fff'));
           num.setAttribute('opacity', String(baseOpacity));
           num.textContent = route.number;
           gBadges.appendChild(num);
@@ -674,7 +716,7 @@ export class MetroMapRenderer {
       const isActive = !hasDim
         || (this.activeLineId && uniqueRoutes.some(r => r.id === this.activeLineId))
         || (this.highlightedPath && group.some(st => this.highlightedPath.stationIds.has(st.id)));
-      const op = isActive ? 1 : 0.2;
+      const op = isActive ? 1 : 0.38;
 
       const onClick = (e) => {
         e.stopPropagation();
@@ -682,7 +724,7 @@ export class MetroMapRenderer {
       };
 
       const dv = DIR_VECTORS[rep.labelDir] || DIR_VECTORS['R'];
-      const pad = isTransfer ? 26 : 16;
+      const pad = (isTransfer ? 28 : 19) + (this.eraStyle === '2003' && dv.dy < 0 ? 6 : 0);
 
       // Station Glyphs per Era
       if (this.eraStyle === '2015') {
@@ -734,7 +776,7 @@ export class MetroMapRenderer {
           const pin = document.createElementNS(ns, 'circle');
           pin.setAttribute('cx', rep.sx.toFixed(1));
           pin.setAttribute('cy', rep.sy.toFixed(1));
-          pin.setAttribute('r', '2.5');
+          pin.setAttribute('r', '3.2');
           pin.setAttribute('fill', 'var(--map-bg)');
           pin.setAttribute('opacity', String(op));
           pin.classList.add('metro-station-hit');
@@ -831,21 +873,44 @@ export class MetroMapRenderer {
         }
       }
 
+      // A transparent hit area keeps even the small station ticks tappable.
+      const hit = document.createElementNS(ns, 'circle');
+      hit.setAttribute('cx', rep.sx);
+      hit.setAttribute('cy', rep.sy);
+      hit.setAttribute('r', this.narrow ? '26' : '20');
+      hit.setAttribute('fill', 'transparent');
+      hit.classList.add('metro-station-hit', 'station-target');
+      hit.addEventListener('click', onClick);
+      gStations.insertBefore(hit, gStations.firstChild);
+
       // Labels cleanly offset away from lines using preset direction
       const uniqueNames = [...new Map(group.map(s => [normName(s.name), s.name])).values()];
       const fullLabel = uniqueNames[0]; // Clean single canonical name (e.g. "Вишнёвая", not "Вишневая / Вишнёвая")
-      const lines = this.eraStyle === '2015' ? wrapStationName(fullLabel) : [fullLabel];
+      const lines = this.eraStyle === '2015' || (this.narrow && this.eraStyle === '2020')
+        ? wrapStationName(fullLabel) : [fullLabel];
 
       const lx = rep.sx + dv.dx * pad;
-      let ly = rep.sy + dv.dy * pad + (dv.dy === 0 ? 4 : (dv.dy < 0 ? -4 - (lines.length - 1) * 14 : 12));
+      // The bilingual classic labels centre both lines beside the marker.
+      const baseline = this.eraStyle === '2003' ? -1 : 5;
+      const ly = rep.sy + dv.dy * pad + (dv.dy === 0 ? baseline : (dv.dy < 0 ? -3 - (lines.length - 1) * 19 : 14));
 
       const txt = document.createElementNS(ns, 'text');
       txt.setAttribute('x', lx.toFixed(1));
       txt.setAttribute('y', ly.toFixed(1));
       txt.setAttribute('text-anchor', dv.anchor);
-      txt.setAttribute('font-family', this.eraStyle === '2015' ? "'PT Sans', sans-serif" : "'Golos Text', 'PT Sans', sans-serif");
-      txt.setAttribute('font-size', this.eraStyle === '2015' ? (isTransfer ? '14.5' : '13.5') : (this.eraStyle === '2003' ? (isTransfer ? '11.5' : '10.5') : (isTransfer ? '13' : '12')));
-      txt.setAttribute('font-weight', this.eraStyle === '2015' ? (isTransfer ? '700' : '400') : (this.eraStyle === '2003' ? '800' : '600'));
+      const size = { '2003': this.narrow ? 15 : 16, '2015': 18, '2020': this.narrow ? 17 : 16 }[this.eraStyle];
+      txt.setAttribute('font-size', size);
+      txt.setAttribute('font-weight', this.eraStyle === '2003' || isTransfer ? '700' : '530');
+      txt.setAttribute('role', 'button');
+      txt.setAttribute('tabindex', '0');
+      txt.setAttribute('aria-label', fullLabel);
+      txt.dataset.station = rep.id;
+      txt.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick(event);
+        }
+      });
       txt.setAttribute('opacity', String(op));
       txt.classList.add('metro-label');
       txt.addEventListener('click', onClick);
@@ -856,7 +921,7 @@ export class MetroMapRenderer {
         lines.forEach((lineStr, li) => {
           const tspan = document.createElementNS(ns, 'tspan');
           tspan.setAttribute('x', lx.toFixed(1));
-          tspan.setAttribute('dy', li === 0 ? '0' : '14');
+          tspan.setAttribute('dy', li === 0 ? '0' : '19');
           tspan.textContent = lineStr;
           txt.appendChild(tspan);
         });
@@ -868,7 +933,7 @@ export class MetroMapRenderer {
         sub.setAttribute('x', lx.toFixed(1));
         sub.setAttribute('y', (ly + 11).toFixed(1));
         sub.setAttribute('text-anchor', dv.anchor);
-        sub.setAttribute('font-size', '8.2');
+        sub.setAttribute('font-size', '9.5');
         sub.setAttribute('font-weight', '600');
         sub.setAttribute('opacity', String(op * 0.72));
         sub.classList.add('metro-label-sub');
@@ -889,17 +954,27 @@ export class MetroMapRenderer {
   fitToView() {
     const rect = this.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const isMobile = window.innerWidth <= 768;
-    const topSafe = isMobile ? 54 : (this.eraStyle === '2003' ? 22 : 0);
-    const availH = Math.max(120, rect.height - topSafe);
-    const bw = this.bounds.maxX - this.bounds.minX;
-    const bh = this.bounds.maxY - this.bounds.minY;
-    const scale = Math.min(rect.width / bw, availH / bh) * (isMobile ? 0.90 : 0.88);
-    const cx = (this.bounds.minX + this.bounds.maxX) / 2;
-    const cy = (this.bounds.minY + this.bounds.maxY) / 2;
-    this.view.scale = Math.max(0.2, Math.min(2.5, scale));
+    // Fit the painted labels and termini, accounting for the visible controls.
+    // The fallback bounds cover the empty initial render before data arrives.
+    // Label rounding in SVG depends on the previous zoom on some engines.
+    this.gRoot.removeAttribute('transform');
+    const box = this.gRoot.getBBox();
+    const compact = window.innerWidth <= 900;
+    const classic = this.eraStyle === '2003';
+    const top = (classic ? 38 : 0) + (compact ? 68 : 90);
+    const bottom = (classic && !compact ? 42 : 0) + (compact ? 36 : 52);
+    const margin = compact ? 13 : Math.min(rect.width * .055, 68);
+    const width = Math.max(100, rect.width - 2 * margin);
+    const height = Math.max(100, rect.height - top - bottom);
+    const bw = box.width || this.bounds.maxX - this.bounds.minX;
+    const bh = box.height || this.bounds.maxY - this.bounds.minY;
+    const cx = box.width ? box.x + bw / 2 : 0;
+    const cy = box.height ? box.y + bh / 2 : 0;
+    this.view.scale = Math.min(2.5, width / bw, height / bh);
+    this.fitScale = this.view.scale;
+    this.svg.classList.remove('zoomed');
     this.view.x = rect.width / 2 - cx * this.view.scale;
-    this.view.y = topSafe + availH / 2 - cy * this.view.scale;
+    this.view.y = top + height / 2 - cy * this.view.scale;
     this._applyTransform();
   }
 
@@ -912,6 +987,7 @@ export class MetroMapRenderer {
     this.view.x = px - (px - this.view.x) * ratio;
     this.view.y = py - (py - this.view.y) * ratio;
     this.view.scale = newScale;
+    this.svg.classList.toggle('zoomed', newScale > this.fitScale + .001);
     this._applyTransform();
   }
 
@@ -954,6 +1030,12 @@ export class MetroMapRenderer {
     };
     this.viewport.addEventListener('pointerup', endDrag);
     this.viewport.addEventListener('pointercancel', endDrag);
-    window.addEventListener('resize', () => this.fitToView());
+    window.addEventListener('resize', () => {
+      if (this.narrow !== window.matchMedia('(max-width: 680px)').matches) {
+        this._prepareGeometry();
+        this.render();
+      }
+      this.fitToView();
+    });
   }
 }

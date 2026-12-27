@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/+esm';
-import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=9';
+import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=10';
 import { ChunksMapRenderer } from './chunks-map.js?v=4';
 
 // Public Supabase credentials (publishable key — RLS protects all writes/admin tables)
@@ -53,6 +53,9 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   $('theme-icon-sun').style.display = theme === 'dark' ? 'none' : 'block';
   $('theme-icon-moon').style.display = theme === 'dark' ? 'block' : 'none';
+  const themeAction = theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+  $('theme-toggle').setAttribute('aria-label', themeAction);
+  $('theme-toggle').title = themeAction;
   chunksRenderer?.render();
 }
 
@@ -79,6 +82,7 @@ function switchTab(tabName) {
     const active = btn.dataset.tab === tabName;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
   });
   document.querySelectorAll('.tab-panel').forEach(panel => {
     panel.classList.toggle('active', panel.id === `tab-${tabName}`);
@@ -94,7 +98,20 @@ function switchTab(tabName) {
 }
 
 function initTabs() {
-  document.querySelectorAll('.nav-tab').forEach(btn => {
+  const tabs = [...document.querySelectorAll('.nav-tab')];
+  tabs.forEach((btn, index) => {
+    btn.tabIndex = btn.classList.contains('active') ? 0 : -1;
+    btn.addEventListener('keydown', (event) => {
+      const next = {
+        ArrowRight: (index + 1) % tabs.length,
+        ArrowLeft: (index + tabs.length - 1) % tabs.length,
+        Home: 0, End: tabs.length - 1
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      tabs[next].focus();
+      tabs[next].click();
+    });
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
   $('brand-home').addEventListener('click', () => switchTab('metro'));
@@ -102,21 +119,26 @@ function initTabs() {
 }
 
 /* ---------------- Metro Map UI & Route Planner ---------------- */
-function lineColorEmoji(hex) {
-  const c = String(hex || '').toUpperCase();
-  if (c === '#E42313') return '🔴';
-  if (c === '#199F49') return '🟢';
-  if (c === '#0078BF') return '🔵';
-  if (c === '#F5B800') return '🟡';
-  return '🚇';
+function icon(name) {
+  return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+}
+
+const plural = new Intl.PluralRules('ru');
+function quantity(n, one, few, many) {
+  return `${n} ${({ one, few })[plural.select(n)] || many}`;
+}
+
+function lineBadge(route) {
+  const color = route.color || '#E42313';
+  return `<span class="line-swatch" style="background:${escapeHtml(color)}">${escapeHtml(route.number)}</span>`;
 }
 
 function formatDurationRu(totalSec) {
   const s = Math.max(1, Math.round(totalSec || 0));
-  if (s < 60) return `~${s} сек`;
+  if (s < 60) return `${s} сек`;
   const m = Math.floor(s / 60);
   const rem = s % 60;
-  return rem >= 5 ? `~${m} мин ${rem} сек` : `~${m} мин`;
+  return rem >= 5 ? `${m} мин ${rem} сек` : `${m} мин`;
 }
 
 function formatDistRu(meters) {
@@ -152,14 +174,22 @@ function populateMetroUI(data) {
   const toSel = $('route-to');
   const prevFrom = fromSel.value;
   const prevTo = toSel.value;
-  const opts = '<option value="">Выберите станцию…</option>' +
-    stations.map(s => {
-      const rm = routeByStation.get(s.id);
-      const prefix = rm ? `${lineColorEmoji(rm.color)} [${rm.number}] ` : '';
-      return `<option value="${escapeHtml(s.id)}">${escapeHtml(prefix + s.name)}</option>`;
-    }).join('');
-  fromSel.innerHTML = opts;
-  toSel.innerHTML = opts;
+  // Modern pickers can render the same line numbers as the legend. Older
+  // browsers retain their native select and a plain-text line number.
+  const richPicker = CSS.supports('appearance', 'base-select');
+  const face = richPicker ? '<button><selectedcontent></selectedcontent></button>' : '';
+  const opts = stations.map(s => {
+    const route = routeByStation.get(s.id);
+    let label = escapeHtml(s.name);
+    if (route) {
+      label = richPicker
+        ? `${lineBadge(route)} <span>${label}</span>`
+        : `${label}  ·  ${escapeHtml(route.number)}`;
+    }
+    return `<option value="${escapeHtml(s.id)}">${label}</option>`;
+  }).join('');
+  fromSel.innerHTML = face + '<option value="">Откуда</option>' + opts;
+  toSel.innerHTML = face + '<option value="">Куда</option>' + opts;
   if (prevFrom) fromSel.value = prevFrom;
   if (prevTo) toSel.value = prevTo;
 
@@ -168,13 +198,15 @@ function populateMetroUI(data) {
   linesList.innerHTML = '';
   (data.routes || []).forEach((r, idx) => {
     const num = r.number || String(idx + 1);
-    const item = document.createElement('div');
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.setAttribute('aria-pressed', 'false');
     item.className = 'line-item';
     item.dataset.lineId = r.id;
     item.innerHTML = `
-      <span class="line-swatch" style="background:${escapeHtml(r.color || '#E42313')}">${escapeHtml(num)}</span>
+      ${lineBadge({ ...r, number: num })}
       <span>${escapeHtml(r.name)}</span>
-      <span class="line-count">${(r.stationIds || []).length}</span>
+      <span class="line-count">${quantity((r.stationIds || []).length, 'станция', 'станции', 'станций')}</span>
     `;
     item.addEventListener('click', () => {
       metroRenderer.setActiveLine(r.id);
@@ -186,12 +218,12 @@ function populateMetroUI(data) {
   // Sync badge
   const badge = $('mtr-sync-badge');
   if (data.isDemo) {
-    badge.textContent = 'Демо-схема';
+    badge.textContent = 'Загрузка схемы…';
   } else if (data.updatedAt) {
     const dt = new Date(data.updatedAt);
-    badge.textContent = `Синк: ${dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+    badge.textContent = `Схема обновлена в ${dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
   } else {
-    badge.textContent = 'MTR 4 · Оффлайн';
+    badge.textContent = 'Локальная схема MTR';
   }
 }
 
@@ -199,6 +231,7 @@ function updateLineLegendState() {
   const active = metroRenderer.activeLineId;
   document.querySelectorAll('.line-item').forEach(el => {
     const id = el.dataset.lineId;
+    el.setAttribute('aria-pressed', String(active === id));
     el.classList.toggle('active', active === id);
     el.classList.toggle('dimmed', Boolean(active && active !== id));
   });
@@ -216,14 +249,25 @@ function showStationPopover(station, group) {
     }
   }
   $('popover-lines').innerHTML = uniqueRoutes
-    .map(r => `<span class="popover-line-pill" style="background:${escapeHtml(r.color)}">${escapeHtml(r.name)}</span>`)
+    .map(r => `<span class="popover-line-pill">${lineBadge(r)}${escapeHtml(r.name)}</span>`)
     .join('');
 
   $('popover-coords').textContent = `X: ${Math.round(station.x)}  ·  Z: ${Math.round(station.z)}`;
   $('station-popover').classList.remove('hidden');
+  if (document.activeElement?.classList.contains('metro-label')) {
+    $('popover-close').focus({ preventScroll: true });
+  }
 }
 
 function runRouteSearch() {
+  renderRouteResult();
+  $('route-result').scrollIntoView({
+    block: 'nearest',
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  });
+}
+
+function renderRouteResult() {
   const fromId = $('route-from').value;
   const toId = $('route-to').value;
   const resBox = $('route-result');
@@ -235,6 +279,7 @@ function runRouteSearch() {
   }
 
   const res = metroRenderer.findRoute(fromId, toId);
+  updateLineLegendState();
   resBox.classList.remove('hidden');
   if (!res) {
     resBox.innerHTML = '<div style="color:var(--accent)">Маршрут между этими станциями не найден.</div>';
@@ -244,10 +289,10 @@ function runRouteSearch() {
   if (res.sameHub) {
     resBox.innerHTML = `
       <div class="route-summary">
-        <span class="route-kpi route-kpi-time">⏱ ${formatDurationRu(res.totalSeconds)}</span>
-        <span class="route-kpi">🔄 Переход между линиями</span>
+        <span title="Примерное время в пути" class="route-kpi route-kpi-time">${icon('clock')} ${formatDurationRu(res.totalSeconds)}</span>
+        <span class="route-kpi">Переход пешком</span>
       </div>
-      <div class="route-step-meta">Эти станции находятся на одном пересадочном узле — достаточно перейти пешком.</div>
+      <div class="route-step-meta">Обе станции находятся в одном пересадочном узле.</div>
     `;
     return;
   }
@@ -290,29 +335,28 @@ function runRouteSearch() {
   const stName = (id) => metroRenderer.stationMap.get(id)?.name || id;
   let html = `
     <div class="route-summary">
-      <span class="route-kpi route-kpi-time">⏱ ${formatDurationRu(res.totalSeconds)}</span>
-      <span class="route-kpi">Ост.: ${res.stops}</span>
-      <span class="route-kpi">Пересадок: ${res.transfers}</span>
+      <span title="Примерное время в пути" class="route-kpi route-kpi-time">${icon('clock')} ${formatDurationRu(res.totalSeconds)}</span>
+      <span class="route-kpi">${quantity(res.stops, 'остановка', 'остановки', 'остановок')}</span>
+      <span class="route-kpi">${res.transfers ? quantity(res.transfers, 'пересадка', 'пересадки', 'пересадок') : 'Без пересадок'}</span>
     </div>
   `;
   for (const seg of segments) {
     if (seg.type === 'ride') {
-      const num = seg.route.number || '•';
       html += `
         <div class="route-step">
-          <span class="route-step-badge" style="background:${escapeHtml(seg.route.color)}">${escapeHtml(num)}</span>
+          ${lineBadge(seg.route)}
           <div>
             <strong>${escapeHtml(seg.route.name)}</strong><br/>
-            ${escapeHtml(stName(seg.fromId))} → ${escapeHtml(stName(seg.toId))}
-            <div class="route-step-meta">${seg.stops} ост. · ${formatDurationRu(seg.sec)}</div>
+            <div class="ride">${escapeHtml(stName(seg.fromId))} ${icon('arrow')} ${escapeHtml(stName(seg.toId))}</div>
+            <div class="route-step-meta">${quantity(seg.stops, 'остановка', 'остановки', 'остановок')} · ${formatDurationRu(seg.sec)}</div>
           </div>
         </div>
       `;
     } else {
       html += `
-        <div class="route-step" style="color:var(--text-muted)">
-          <span class="route-step-dot" style="background:var(--border)"></span>
-          <div>Пересадка на ст. <strong>${escapeHtml(stName(seg.toId))}</strong></div>
+        <div class="route-step transfer">
+          ${icon('swap')}
+          <div>Пересадка на станции <strong>${escapeHtml(stName(seg.toId))}</strong></div>
         </div>
       `;
     }
@@ -337,20 +381,20 @@ async function loadServerState() {
     const online = Boolean(st.online && isFresh);
 
     $('status-dot').className = `status-dot ${online ? 'online' : 'offline'}`;
-    $('status-text').textContent = online ? 'Онлайн' : 'Оффлайн';
-    $('status-players').textContent = online ? `· ${st.players_online || 0}/${st.players_max || 20}` : '';
+    $('status-text').textContent = online ? 'Онлайн' : 'Офлайн';
+    $('status-players').textContent = online ? `${st.players_online || 0}/${st.players_max || 20}` : '';
 
     $('connect-status-meta').textContent = online
       ? `Сервер онлайн · Игроков: ${st.players_online || 0}/${st.players_max || 20}`
-      : 'Сервер сейчас выключен (схема метро работает в оффлайн-режиме)';
+      : 'Сервер выключен. Схема метро доступна офлайн.';
 
     const playersBox = $('online-players-list');
     if (online && Array.isArray(st.player_list) && st.player_list.length > 0) {
       playersBox.innerHTML = st.player_list.map(p => `<span class="player-chip">${escapeHtml(p)}</span>`).join('');
     } else if (online) {
-      playersBox.textContent = 'Сейчас на сервере никого нет — заходи первым!';
+      playersBox.textContent = 'Сейчас на сервере никого нет.';
     } else {
-      playersBox.textContent = 'Сервер сейчас оффлайн';
+      playersBox.textContent = 'Сервер сейчас офлайн';
     }
   }
 
@@ -455,13 +499,13 @@ function initWhitelistForm() {
     if (error) {
       fb.classList.add('err');
       if (error.code === '23505') {
-        fb.textContent = `Ник «${mc_username}» уже есть в списке заявок или уже одобрен!`;
+        fb.textContent = `Для ника «${mc_username}» уже есть заявка или доступ к серверу.`;
       } else {
         fb.textContent = `Ошибка: ${error.message}`;
       }
     } else {
       fb.classList.add('ok');
-      fb.textContent = `Заявка для «${mc_username}» отправлена! Админ получит уведомление и добавит тебя в вайтлист.`;
+      fb.textContent = `Заявка для «${mc_username}» отправлена. После одобрения ты сможешь зайти на сервер.`;
       form.reset();
     }
   });
@@ -470,12 +514,28 @@ function initWhitelistForm() {
 /* ---------------- Admin Panel (Supabase Auth) ---------------- */
 function initAdminPanel() {
   const modal = $('admin-modal');
+  const setOpen = (open) => {
+    modal.classList.toggle('hidden', !open);
+    $('content').inert = open;
+    document.querySelector('.topbar').inert = open;
+    $(open ? 'admin-close-btn' : 'open-admin-btn').focus();
+  };
+  modal.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setOpen(false);
+    if (e.key !== 'Tab') return;
+    const items = [...modal.querySelectorAll('button:enabled, input:enabled')].filter(el => el.getClientRects().length);
+    const first = items[0], last = items.at(-1);
+    if (e.shiftKey && e.target === first || !e.shiftKey && e.target === last) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    }
+  });
   $('open-admin-btn').addEventListener('click', async () => {
-    modal.classList.remove('hidden');
+    setOpen(true);
     await refreshAdminSession();
   });
-  $('admin-close-btn').addEventListener('click', () => modal.classList.add('hidden'));
-  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+  $('admin-close-btn').addEventListener('click', () => setOpen(false));
+  modal.addEventListener('click', (e) => { if (e.target === modal) setOpen(false); });
 
   $('admin-login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -556,6 +616,7 @@ async function loadAdminRequests() {
   }
 
   box.innerHTML = '';
+  const statuses = { pending: 'На проверке', approved: 'Одобрена', rejected: 'Отклонена' };
   for (const r of data) {
     const row = document.createElement('div');
     row.className = 'req-row';
@@ -566,9 +627,9 @@ async function loadAdminRequests() {
         <span class="req-meta">${escapeHtml(meta)}</span>
       </div>
       <div class="req-actions">
-        <span class="badge-status badge-${r.status}">${r.status}</span>
-        ${r.status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-act="approved">✓</button>` : ''}
-        ${r.status !== 'rejected' ? `<button class="btn btn-sm btn-ghost" data-act="rejected">✕</button>` : ''}
+        <span class="badge-status badge-${escapeHtml(r.status)}">${escapeHtml(statuses[r.status] || r.status)}</span>
+        ${r.status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-act="approved" aria-label="Одобрить заявку">${icon('check')}</button>` : ''}
+        ${r.status !== 'rejected' ? `<button class="btn btn-sm btn-ghost" data-act="rejected" aria-label="Отклонить заявку">${icon('close')}</button>` : ''}
       </div>
     `;
     row.querySelectorAll('button[data-act]').forEach(btn => {
@@ -622,6 +683,7 @@ async function initBannerSlideshow() {
       img.className = 'slide-img' + (idx === 0 ? ' active' : '');
       img.src = s.src;
       img.alt = s.caption || 'Metro Mine';
+      img.setAttribute('aria-hidden', 'true'); // The visible caption names the current slide.
       img.width = 960;
       img.height = 340;
       img.loading = idx === 0 ? 'eager' : 'lazy';
@@ -644,7 +706,8 @@ async function initBannerSlideshow() {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'slide-dot' + (idx === 0 ? ' active' : '');
-      b.setAttribute('aria-label', `Слайд ${idx + 1}`);
+      b.setAttribute('aria-label', `Слайд ${idx + 1}. ${slides[idx].caption || ''}`);
+      b.setAttribute('aria-current', String(idx === 0));
       b.addEventListener('click', (e) => {
         e.stopPropagation();
         show(idx);
@@ -655,30 +718,43 @@ async function initBannerSlideshow() {
     box.appendChild(dotsWrap);
 
     let current = 0;
-    let paused = false;
+    let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let hovered = false;
+    const pause = document.createElement('button');
+    pause.type = 'button';
+    pause.className = 'slide-pause';
+    const syncPause = () => {
+      pause.innerHTML = icon(paused ? 'play' : 'pause');
+      pause.setAttribute('aria-label', paused ? 'Продолжить показ' : 'Приостановить показ');
+    };
+    syncPause();
+    pause.addEventListener('click', e => {
+      e.stopPropagation();
+      paused = !paused;
+      syncPause();
+    });
+    if (slides.length > 1) box.appendChild(pause);
 
     const show = (nextIdx) => {
       const next = (nextIdx + slides.length) % slides.length;
       if (next === current) return;
       imgs[current].classList.remove('active');
       dots[current].classList.remove('active');
+      dots[current].setAttribute('aria-current', 'false');
       current = next;
       imgs[current].classList.add('active');
       dots[current].classList.add('active');
-      captionEl.style.opacity = '0';
-      setTimeout(() => {
-        captionEl.textContent = slides[current]?.caption || '';
-        captionEl.style.opacity = '1';
-      }, 220);
+      dots[current].setAttribute('aria-current', 'true');
+      captionEl.textContent = slides[current]?.caption || '';
     };
 
     box.addEventListener('click', () => show(current + 1));
-    box.addEventListener('mouseenter', () => { paused = true; });
-    box.addEventListener('mouseleave', () => { paused = false; });
+    box.addEventListener('mouseenter', () => { hovered = true; });
+    box.addEventListener('mouseleave', () => { hovered = false; });
 
     if (slides.length > 1) {
       setInterval(() => {
-        if (!paused && box.offsetParent !== null) show(current + 1);
+        if (!paused && !hovered && !box.querySelector('.slide-dot:focus-visible') && box.offsetParent !== null) show(current + 1);
       }, 5500);
     }
   });
@@ -704,6 +780,7 @@ function init() {
   const syncEraBtns = () => {
     eraButtons.forEach(b => {
       b.classList.toggle('active', b.dataset.era === metroRenderer.eraStyle);
+      b.setAttribute('aria-pressed', String(b.classList.contains('active')));
     });
   };
   syncEraBtns();
@@ -718,7 +795,15 @@ function init() {
   $('metro-zoom-out').addEventListener('click', () => metroRenderer.zoomBy(0.8));
   $('metro-zoom-fit').addEventListener('click', () => metroRenderer.fitToView());
   $('lines-show-all').addEventListener('click', () => { metroRenderer.clearHighlight(); updateLineLegendState(); });
-  $('popover-close').addEventListener('click', () => $('station-popover').classList.add('hidden'));
+  const closePopover = () => {
+    $('station-popover').classList.add('hidden');
+    const station = [...document.querySelectorAll('.metro-label')].find(el => el.dataset.station === selectedStationForPopover?.id);
+    station?.focus({ preventScroll: true });
+  };
+  $('popover-close').addEventListener('click', closePopover);
+  $('metro-viewport').addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('station-popover').classList.contains('hidden')) closePopover();
+  });
   $('popover-set-from').addEventListener('click', () => {
     if (!selectedStationForPopover) return;
     $('route-from').value = selectedStationForPopover.id;
@@ -755,6 +840,9 @@ function init() {
     $('world-mode-live').classList.toggle('active', isLive);
     $('world-mode-iso').classList.toggle('active', isIso);
     $('world-mode-chunks').classList.toggle('active', isChunks);
+    document.querySelectorAll('.mode-pills button').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+    });
     $('world-live-viewport').classList.toggle('hidden', !isLive);
     $('world-iso-viewport').classList.toggle('hidden', !isIso);
     $('chunks-viewport').classList.toggle('hidden', !isChunks);
