@@ -98,8 +98,9 @@ def upsert_state(key: str, payload: dict, merge: bool = False):
 # ---------------- Cloudflare Quick Tunnels Manager ----------------
 TUNNEL_URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 tunnel_urls = {"squaremap_url": "", "bluemap_url": ""}
+tunnel_procs = {}
 tunnel_lock = threading.Lock()
-last_status = {"online": False, "players_online": 0, "players_max": 20, "player_list": [], "version": "1.20.1 Fabric"}
+last_status = {"online": False, "players_online": 0, "players_max": 20, "player_list": [], "version": "1.20.1 Fabric + MTR 4.0.5"}
 
 
 def _run_tunnel_loop(name: str, config_key: str, local_port: int):
@@ -117,6 +118,8 @@ def _run_tunnel_loop(name: str, config_key: str, local_port: int):
                 encoding="utf-8",
                 errors="replace",
             )
+            with tunnel_lock:
+                tunnel_procs[config_key] = proc
             for line in proc.stdout:
                 m = TUNNEL_URL_RE.search(line)
                 if m:
@@ -134,10 +137,29 @@ def _run_tunnel_loop(name: str, config_key: str, local_port: int):
                             except Exception as e:
                                 print(f"[TUNNEL:{name}] Supabase publish error: {e}", flush=True)
             proc.wait()
-            print(f"[TUNNEL:{name}] exited (code {proc.returncode}), restarting in 5s...", flush=True)
+            print(f"[TUNNEL:{name}] exited (code {proc.returncode}), restarting in 3s...", flush=True)
         except Exception as e:
             print(f"[TUNNEL:{name}] error: {e}", flush=True)
-        time.sleep(5)
+        time.sleep(3)
+
+
+def restart_tunnels(which: str = "all") -> str:
+    """Terminate active cloudflared process(es) so their supervisor threads cleanly respawn fresh HTTPS URLs."""
+    keys = ["squaremap_url", "bluemap_url"] if which == "all" else [which]
+    restarted = []
+    with tunnel_lock:
+        for k in keys:
+            proc = tunnel_procs.get(k)
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    restarted.append(k)
+                except Exception:
+                    pass
+    if not restarted:
+        return "⚠️ Активные процессы туннелей не найдены (возможно, уже перезапускаются)."
+    names = ["Squaremap (2D)" if k == "squaremap_url" else "BlueMap (3D)" for k in restarted]
+    return f"🔗 Перезапущены туннели: <b>{', '.join(names)}</b>.\nНовые HTTPS-ссылки автоматически опубликуются на сайт через ~5–8 сек!"
 
 
 def start_tunnels():
@@ -206,7 +228,7 @@ def ping_minecraft(host: str, port: int) -> dict:
             "players_online": 0,
             "players_max": 20,
             "player_list": [],
-            "version": "1.20.1 Fabric + MTR 4.0.3",
+            "version": "1.20.1 Fabric + MTR 4.0.5",
         }
 
 
@@ -592,57 +614,164 @@ def server_log_watcher_loop():
         time.sleep(2)
 
 
-def build_admin_panel(chat_id=None):
-    online = ping_minecraft(MC_HOST, MC_PORT).get("online")
+def build_admin_panel(chat_id=None, page: str = "main", banner: str = ""):
+    st = ping_minecraft(MC_HOST, MC_PORT)
+    online = st.get("online", False)
     logs_on = is_logs_enabled(chat_id) if chat_id is not None else True
     with tunnel_lock:
         sq = tunnel_urls.get("squaremap_url") or "не запущен"
         bm = tunnel_urls.get("bluemap_url") or "не запущен"
-    state_line = "🟢 <b>Сервер: ОНЛАЙН</b>" if online else "🔴 <b>Сервер: ОФФЛАЙН</b>"
-    logs_line = "📜 Логи событий: <b>ВКЛ</b>" if logs_on else "🔇 Логи событий: <b>ВЫКЛ</b>"
+    state_line = f"🟢 <b>ОНЛАЙН</b> ({st['players_online']}/{st['players_max']})" if online else "🔴 <b>ОФФЛАЙН</b>"
+    logs_line = "📜 Логи: <b>ВКЛ</b>" if logs_on else "🔇 Логи: <b>ВЫКЛ</b>"
     logs_btn_text = "📜 Логи: ВКЛ" if logs_on else "🔇 Логи: ВЫКЛ"
+    banner_block = f"\n\n💬 <i>{banner}</i>" if banner else ""
+
+    if page == "maps":
+        text = (
+            "🗺 <b>Управление картами и 3D-изометрией</b>\n"
+            f"Сервер: {state_line}\n\n"
+            f"🗺 <b>Squaremap (2D):</b> {sq}\n"
+            f"🧊 <b>BlueMap (3D):</b> {bm}\n"
+            f"🚇 <b>Портал:</b> {PORTAL_URL}"
+            f"{banner_block}"
+        )
+        markup = {
+            "inline_keyboard": [
+                [
+                    {"text": "🗺 Перезапуск 2D-карты", "callback_data": "map:sq_reload"},
+                    {"text": "🧊 Перезапуск 3D-карты", "callback_data": "map:bm_reload"},
+                ],
+                [
+                    {"text": "🖌 Фулл-рендер 2D", "callback_data": "map:sq_full"},
+                    {"text": "🧊 Апдейт 3D BlueMap", "callback_data": "map:bm_update"},
+                ],
+                [
+                    {"text": "⏸ Пауза/Старт 2D", "callback_data": "map:sq_pause"},
+                    {"text": "📊 Статус 3D-рендера", "callback_data": "map:bm_status"},
+                ],
+                [
+                    {"text": "🛑 Стоп 3D-рендера", "callback_data": "map:bm_stop"},
+                    {"text": "▶️ Старт 3D-рендера", "callback_data": "map:bm_start"},
+                ],
+                [
+                    {"text": "🔗 Перезапустить туннели", "callback_data": "map:tunnels"},
+                    {"text": "🧩 Чанки на сайт", "callback_data": "map:chunks"},
+                ],
+                [
+                    {"text": "⬅️ Назад в Админку", "callback_data": "adm:main"},
+                ],
+            ]
+        }
+        return text, markup
+
+    if page == "tools":
+        text = (
+            "⚡ <b>Быстрые команды сервера</b>\n"
+            f"Сервер: {state_line}\n\n"
+            "Нажимай любую кнопку — команда сразу уйдёт на сервер через RCON."
+            f"{banner_block}"
+        )
+        markup = {
+            "inline_keyboard": [
+                [
+                    {"text": "💾 Сохранить мир", "callback_data": "tool:save"},
+                    {"text": "☀️ День + ясно", "callback_data": "tool:day"},
+                ],
+                [
+                    {"text": "👥 Кто в игре", "callback_data": "tool:list"},
+                    {"text": "📜 Список вайтлиста", "callback_data": "tool:wl_list"},
+                ],
+                [
+                    {"text": "➕ Добавить в WL", "callback_data": "tool:wl_add"},
+                    {"text": "➖ Убрать из WL", "callback_data": "tool:wl_remove"},
+                ],
+                [
+                    {"text": "📣 Объявление в чат", "callback_data": "tool:say"},
+                    {"text": "🔄 Перезагр. WL", "callback_data": "tool:wl_reload"},
+                ],
+                [
+                    {"text": "⬅️ Назад в Админку", "callback_data": "adm:main"},
+                ],
+            ]
+        }
+        return text, markup
+
+    if page == "help":
+        text = (
+            "📖 <b>Все команды бота Metro Mine</b>\n\n"
+            "👤 <b>Обычный игрок:</b>\n"
+            "• <code>/start</code> — главное меню с кнопками\n"
+            "• <code>/status</code> — онлайн и кто в игре\n"
+            "• <code>/map</code> — портал, схема метро, 2D и 3D-карты\n"
+            "• <code>/connect</code> — IP Radmin VPN, сборка, инструкция\n"
+            "• <code>/apply Ник</code> — заявка в вайтлист\n\n"
+            "👑 <b>Администратор (Litsy, Xander):</b>\n"
+            "• <code>/admin</code> — это интерактивное окно с кнопками\n"
+            "• <code>/maps</code> — сразу открыть пульт карт и 3D-изометрии\n"
+            "• <code>/tools</code> — пульт быстрых команд (сейв, день, WL)\n"
+            "• <code>/requests</code> — заявки в вайтлист с кнопками ✅/❌\n"
+            "• <code>/wl add|remove|list</code> — управление вайтлистом\n"
+            "• <code>/say Текст</code> — объявление в чат сервера\n"
+            "• <code>/cmd Команда</code> — любая RCON-команда (кроме stop)\n"
+            "• <code>/tps</code> — замер Spark TPS и ServerCore\n"
+            "• <code>/logs</code> — вкл/выкл авто-логи входов/крашей\n"
+            "• <code>/server_start</code> · <code>/server_restart</code> · <code>/server_stop</code>"
+        )
+        markup = {
+            "inline_keyboard": [
+                [
+                    {"text": "🗺 Карты и 3D", "callback_data": "adm:maps"},
+                    {"text": "⚡ Быстрые команды", "callback_data": "adm:tools"},
+                ],
+                [{"text": "⬅️ Назад в Админку", "callback_data": "adm:main"}],
+            ]
+        }
+        return text, markup
+
+    # Default: main dashboard
     text = (
-        "👑 <b>Админ-панель Metro Mine</b>\n"
+        "👑 <b>Пульт администратора Metro Mine</b>\n"
         f"{state_line}  |  {logs_line}\n\n"
-        f"🗺 Squaremap: {sq}\n"
-        f"🧊 BlueMap 3D: {bm}\n\n"
-        "<b>Команды админа:</b>\n"
-        "• <code>/server_start</code> — запустить сервер (Java 21)\n"
-        "• <code>/server_restart</code> — безопасно перезагрузить\n"
-        "• <code>/server_stop</code> — остановить (с подтверждением)\n"
-        "• <code>/tps</code> — статус TPS и ServerCore\n"
-        "• <code>/logs</code> — вкл/выкл авто-логи событий\n"
-        "• <code>/wl add|remove|list</code> — управление вайтлистом\n"
-        "• <code>/say Текст</code> — объявление в чат сервера\n"
-        "• <code>/cmd Команда</code> — команда консоли (<code>stop</code> заблокирован)\n"
-        "• <code>/requests</code> — все ожидающие заявки"
+        f"🗺 <b>2D Squaremap:</b> {sq}\n"
+        f"🧊 <b>3D BlueMap:</b> {bm}\n\n"
+        "<i>Выбери действие кнопками ниже 👇</i>"
+        f"{banner_block}"
     )
-    if online:
-        markup = {
-            "inline_keyboard": [
-                [
-                    {"text": "🔄 Перезагрузить", "callback_data": "srv:restart"},
-                    {"text": "🛑 Остановить", "callback_data": "srv:stop_ask"},
-                ],
-                [
-                    {"text": "📊 TPS и нагрузка", "callback_data": "srv:tps"},
-                    {"text": logs_btn_text, "callback_data": "srv:toggle_logs"},
-                ],
-            ]
-        }
-    else:
-        markup = {
-            "inline_keyboard": [
-                [{"text": "▶️ Запустить сервер (Java 21)", "callback_data": "srv:start"}],
-                [{"text": logs_btn_text, "callback_data": "srv:toggle_logs"}],
-            ]
-        }
+    top_row = (
+        [
+            {"text": "🔄 Перезагрузить", "callback_data": "srv:restart"},
+            {"text": "🛑 Остановить", "callback_data": "srv:stop_ask"},
+        ]
+        if online else
+        [{"text": "▶️ Запустить сервер (Java 21)", "callback_data": "srv:start"}]
+    )
+    markup = {
+        "inline_keyboard": [
+            top_row,
+            [
+                {"text": "🗺 Карты и изометрия", "callback_data": "adm:maps"},
+                {"text": "⚡ Быстрые команды", "callback_data": "adm:tools"},
+            ],
+            [
+                {"text": "📊 TPS и нагрузка", "callback_data": "srv:tps"},
+                {"text": logs_btn_text, "callback_data": "srv:toggle_logs"},
+            ],
+            [
+                {"text": "📋 Заявки в WL", "callback_data": "adm:requests"},
+                {"text": "📖 Все команды", "callback_data": "adm:help"},
+            ],
+            [
+                {"text": "🔄 Обновить статус", "callback_data": "adm:main"},
+            ],
+        ]
+    }
     return text, markup
 
 
 # ---------------- Interactive Telegram Bot (Users + Admins) ----------------
 notified_requests = set()
 awaiting_nick_chats = set()
+admin_input_mode = {}  # chat_id -> "wl_add" | "wl_remove" | "say"
 tg_update_offset = 0
 
 
@@ -700,7 +829,7 @@ def format_status_text() -> str:
         f"🟢 <b>Metro Mine — ОНЛАЙН!</b>\n"
         f"👥 Игроков: <b>{st['players_online']} / {st['players_max']}</b>\n"
         f"🎮 Сейчас в игре: {players_str}\n"
-        f"🧩 Версия: <code>1.20.1 Fabric + MTR 4.0.3</code>"
+        f"🧩 Версия: <code>1.20.1 Fabric + MTR 4.0.5</code>"
     )
 
 
@@ -771,21 +900,40 @@ def handle_user_message(msg: dict):
     if not text:
         return
 
+    menu_labels = {"🟢 Онлайн", "🗺 Карта и Схема", "🔌 Подключение", "📝 Заявка в вайтлист", "📋 Заявки", "⚙️ Админка"}
+
+    # Handle interactive admin text prompts (add/remove WL, broadcast say)
+    if admin and chat_id in admin_input_mode and text not in menu_labels:
+        mode = admin_input_mode.pop(chat_id)
+        if text.lower() in ("/cancel", "отмена"):
+            send_msg(chat_id, "❌ Действие отменено.", reply_markup=kb)
+            return
+        if not text.startswith("/"):
+            if mode == "wl_add":
+                text = f"/wl add {text.split()[0]}"
+            elif mode == "wl_remove":
+                text = f"/wl remove {text.split()[0]}"
+            elif mode == "say":
+                text = f"/say {text}"
+
     # If user previously tapped "📝 Заявка в вайтлист" and just typed their Minecraft nick
-    if chat_id in awaiting_nick_chats and not text.startswith("/") and text not in {
-        "🟢 Онлайн", "🗺 Карта и Схема", "🔌 Подключение", "📝 Заявка в вайтлист", "📋 Заявки", "⚙️ Админка"
-    }:
+    if chat_id in awaiting_nick_chats and not text.startswith("/") and text not in menu_labels:
         awaiting_nick_chats.discard(chat_id)
         text = f"/apply {text}"
 
     if text in ("/start", "/help"):
         awaiting_nick_chats.discard(chat_id)
-        role_line = "👑 <i>У тебя права администратора.</i>\n\n" if admin else ""
+        admin_input_mode.pop(chat_id, None)
+        role_line = "👑 <i>У тебя права администратора — открывай «⚙️ Админка» для пульта управления.</i>\n\n" if admin else ""
         send_msg(
             chat_id,
             f"🚇 <b>Добро пожаловать в бот Metro Mine!</b>\n"
             f"{role_line}"
-            f"Пользуйся кнопками меню ниже — смотри онлайн, открывай 3D-карту и подавай заявку в вайтлист прямо здесь.",
+            "<b>Что доступно:</b>\n"
+            "• 🟢 <b>Онлайн</b> (<code>/status</code>) — кто сейчас на сервере\n"
+            "• 🗺 <b>Карта и Схема</b> (<code>/map</code>) — схема метро, 2D и 3D-карта\n"
+            "• 🔌 <b>Подключение</b> (<code>/connect</code>) — IP Radmin VPN, сборка и инструкция\n"
+            "• 📝 <b>Заявка в вайтлист</b> (<code>/apply Ник</code>) — подать заявку админам",
             reply_markup=kb,
         )
         return
@@ -860,7 +1008,17 @@ def handle_user_message(msg: dict):
         return
 
     if text in ("⚙️ Админка", "/admin"):
-        panel_text, panel_markup = build_admin_panel(chat_id)
+        panel_text, panel_markup = build_admin_panel(chat_id, page="main")
+        send_msg(chat_id, panel_text, reply_markup=panel_markup)
+        return
+
+    if text == "/maps":
+        panel_text, panel_markup = build_admin_panel(chat_id, page="maps")
+        send_msg(chat_id, panel_text, reply_markup=panel_markup)
+        return
+
+    if text == "/tools":
+        panel_text, panel_markup = build_admin_panel(chat_id, page="tools")
         send_msg(chat_id, panel_text, reply_markup=panel_markup)
         return
 
@@ -942,26 +1100,70 @@ def handle_user_message(msg: dict):
     send_msg(chat_id, "Неизвестная команда. Жми <b>⚙️ Админка</b> для списка команд.", reply_markup=kb)
 
 
+def _edit_admin_panel(chat_id, msg_id, page: str, banner: str = ""):
+    new_text, new_markup = build_admin_panel(chat_id, page=page, banner=banner)
+    try:
+        tg_call("editMessageText", {
+            "chat_id": chat_id,
+            "message_id": msg_id,
+            "text": new_text,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+            "reply_markup": new_markup,
+        })
+    except Exception:
+        pass
+
+
+def _safe_rcon_short(cmd: str) -> str:
+    try:
+        r = run_rcon(cmd)
+        if not r:
+            return "выполнено"
+        return r if len(r) <= 180 else (r[:177] + "...")
+    except Exception as e:
+        return f"ошибка RCON: {e}"
+
+
 def telegram_bot_loop():
     global tg_update_offset
     if not TG_BOT_TOKEN:
         return
     try:
-        tg_call("setMyCommands", {
-            "commands": [
-                {"command": "start", "description": "Главное меню Metro Mine"},
-                {"command": "status", "description": "Онлайн и игроки на сервере"},
-                {"command": "map", "description": "Схема метро и 3D-карта"},
-                {"command": "connect", "description": "IP Radmin VPN и инструкция"},
-                {"command": "apply", "description": "Подать заявку в вайтлист (/apply Ник)"},
-                {"command": "requests", "description": "[Админ] Ожидающие заявки"},
-                {"command": "admin", "description": "[Админ] Панель управления сервером"},
-                {"command": "server_start", "description": "[Админ] Запустить сервер (Java 21)"},
-                {"command": "server_restart", "description": "[Админ] Перезагрузить сервер"},
-                {"command": "tps", "description": "[Админ] Статус TPS и ServerCore"},
-                {"command": "logs", "description": "[Админ] Вкл/выкл авто-логи событий"},
-            ]
-        })
+        # 1. Default clean command menu for regular players (NO admin commands shown!)
+        user_cmds = [
+            {"command": "start", "description": "Главное меню Metro Mine"},
+            {"command": "status", "description": "Онлайн и кто сейчас на сервере"},
+            {"command": "map", "description": "Схема метро, 2D и 3D-карта"},
+            {"command": "connect", "description": "IP Radmin VPN, сборка и инструкция"},
+            {"command": "apply", "description": "Подать заявку в вайтлист (/apply Ник)"},
+            {"command": "help", "description": "Справка по командам бота"},
+        ]
+        tg_call("setMyCommands", {"commands": user_cmds, "scope": {"type": "default"}})
+
+        # 2. Full extended command menu exclusively for Admin chats (Litsy + Xander)
+        admin_cmds = user_cmds + [
+            {"command": "admin", "description": "👑 Интерактивный пульт управления (кнопки)"},
+            {"command": "maps", "description": "🗺 Пульт 2D/3D карт, рендера и туннелей"},
+            {"command": "tools", "description": "⚡ Быстрые команды (сейв, день, вайтлист)"},
+            {"command": "requests", "description": "📋 Ожидающие заявки в вайтлист"},
+            {"command": "wl", "description": "📜 Вайтлист (/wl add|remove|list)"},
+            {"command": "tps", "description": "📊 Статус TPS и ServerCore"},
+            {"command": "say", "description": "📣 Объявление в чат сервера"},
+            {"command": "cmd", "description": "💻 Консольная команда через RCON"},
+            {"command": "logs", "description": "🔔 Вкл/выкл авто-логи событий"},
+            {"command": "server_start", "description": "▶️ Запустить сервер (Java 21)"},
+            {"command": "server_restart", "description": "🔄 Перезагрузить сервер"},
+            {"command": "server_stop", "description": "🛑 Остановить сервер"},
+        ]
+        for cid in TG_ADMIN_CHAT_IDS:
+            try:
+                tg_call("setMyCommands", {
+                    "commands": admin_cmds,
+                    "scope": {"type": "chat", "chat_id": int(cid)},
+                })
+            except Exception as e:
+                print(f"[TG] setMyCommands admin {cid} err: {e}", flush=True)
     except Exception as e:
         print(f"[TG] setMyCommands err: {e}", flush=True)
 
@@ -1039,18 +1241,115 @@ def telegram_bot_loop():
                         elif act == "toggle_logs":
                             enabled = toggle_logs(cb_chat_id)
                             tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Логи ВКЛ" if enabled else "Логи ВЫКЛ"})
-                            new_text, new_markup = build_admin_panel(cb_chat_id)
-                            try:
-                                tg_call("editMessageText", {
-                                    "chat_id": cb_chat_id,
-                                    "message_id": cb_msg_id,
-                                    "text": new_text,
-                                    "parse_mode": "HTML",
-                                    "disable_web_page_preview": True,
-                                    "reply_markup": new_markup,
-                                })
-                            except Exception:
-                                pass
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "main", "Авто-логи включены" if enabled else "Авто-логи выключены")
+                    elif len(parts) == 2 and parts[0] == "adm":
+                        page = parts[1]
+                        if page == "requests":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Загружаю заявки..."})
+                            res_wl = agent_call({"action": "list_whitelist", "status": "pending"})
+                            rows_wl = res_wl.get("data") or []
+                            if not rows_wl:
+                                _edit_admin_panel(cb_chat_id, cb_msg_id, "main", "Ожидающих заявок в вайтлист сейчас нет ✅")
+                            else:
+                                for row in rows_wl[:10]:
+                                    rid = row["id"]
+                                    notified_requests.add(rid)
+                                    send_msg(
+                                        cb_chat_id,
+                                        f"📋 <b>Заявка:</b> <code>{esc_html(row['mc_username'])}</code>\n"
+                                        f"Контакт: {esc_html(row.get('contact') or '—')}\n"
+                                        f"Комментарий: {esc_html(row.get('note') or '—')}",
+                                        reply_markup={
+                                            "inline_keyboard": [[
+                                                {"text": "✅ Одобрить", "callback_data": f"wl:approved:{rid}"},
+                                                {"text": "❌ Отклонить", "callback_data": f"wl:rejected:{rid}"},
+                                            ]]
+                                        },
+                                    )
+                        elif page in ("main", "maps", "tools", "help"):
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": ""})
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, page)
+                    elif len(parts) == 2 and parts[0] == "map":
+                        act = parts[1]
+                        if act == "sq_reload":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Перезагружаю Squaremap 2D..."})
+                            r = _safe_rcon_short("squaremap reload")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"2D Squaremap reload → {esc_html(r)}")
+                        elif act == "bm_reload":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Перезагружаю BlueMap 3D..."})
+                            r = _safe_rcon_short("bluemap reload")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"3D BlueMap reload → {esc_html(r)}")
+                        elif act == "sq_full":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Запускаю фулл-рендер 2D..."})
+                            r = _safe_rcon_short("squaremap fullrender minecraft:overworld")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"2D Fullrender → {esc_html(r)}")
+                        elif act == "sq_pause":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Переключаю паузу 2D..."})
+                            r = _safe_rcon_short("squaremap pauserender minecraft:overworld")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"2D Pauserender → {esc_html(r)}")
+                        elif act == "bm_update":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Обновляю 3D-карту..."})
+                            r = _safe_rcon_short("bluemap update world")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"3D Update → {esc_html(r)}")
+                        elif act == "bm_status":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Запрашиваю статус BlueMap..."})
+                            r = _safe_rcon_short("bluemap")
+                            send_msg(cb_chat_id, f"🧊 <b>Статус рендера BlueMap 3D:</b>\n<code>{esc_html(r)}</code>")
+                        elif act == "bm_stop":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Останавливаю рендер BlueMap..."})
+                            r = _safe_rcon_short("bluemap stop")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"3D Stop → {esc_html(r)}")
+                        elif act == "bm_start":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Запускаю рендер BlueMap..."})
+                            r = _safe_rcon_short("bluemap start")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"3D Start → {esc_html(r)}")
+                        elif act == "tunnels":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Перезапускаю туннели карт..."})
+                            msg_t = restart_tunnels("all")
+                            send_msg(cb_chat_id, msg_t)
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", "Туннели перезапускаются (~5 сек)...")
+                        elif act == "chunks":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Сканирую чанки мира..."})
+                            chunks = scan_world_chunks(WORLD_DIR)
+                            if chunks:
+                                upsert_state("world_chunks", chunks)
+                                _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", f"Синхронизировано {chunks['chunks_count']} чанков ({chunks['regions_count']} рег.) ✅")
+                            else:
+                                _edit_admin_panel(cb_chat_id, cb_msg_id, "maps", "Не удалось прочитать папку region")
+                    elif len(parts) == 2 and parts[0] == "tool":
+                        act = parts[1]
+                        if act == "save":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Сохраняю мир..."})
+                            r = _safe_rcon_short("save-all flush")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "tools", f"Мир сохранён → {esc_html(r)}")
+                        elif act == "day":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Ставлю день и ясную погоду..."})
+                            _safe_rcon_short("time set day")
+                            _safe_rcon_short("weather clear")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "tools", "Установлен день и ясная погода ☀️")
+                        elif act == "list":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Список игроков"})
+                            send_msg(cb_chat_id, format_status_text())
+                        elif act == "wl_list":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Читаю вайтлист..."})
+                            r = _safe_rcon_short("whitelist list")
+                            send_msg(cb_chat_id, f"📜 <b>Whitelist сервера:</b>\n<code>{esc_html(r)}</code>")
+                        elif act == "wl_reload":
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Перезагружаю вайтлист..."})
+                            r = _safe_rcon_short("whitelist reload")
+                            _edit_admin_panel(cb_chat_id, cb_msg_id, "tools", f"Whitelist reload → {esc_html(r)}")
+                        elif act == "wl_add":
+                            admin_input_mode[cb_chat_id] = "wl_add"
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Введи ник"})
+                            send_msg(cb_chat_id, "➕ Напиши <b>ник игрока</b> для добавления в вайтлист (или <code>/cancel</code> для отмены):")
+                        elif act == "wl_remove":
+                            admin_input_mode[cb_chat_id] = "wl_remove"
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Введи ник"})
+                            send_msg(cb_chat_id, "➖ Напиши <b>ник игрока</b> для удаления из вайтлиста (или <code>/cancel</code> для отмены):")
+                        elif act == "say":
+                            admin_input_mode[cb_chat_id] = "say"
+                            tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": "Введи текст"})
+                            send_msg(cb_chat_id, "📣 Напиши <b>текст объявления</b> — он сразу уйдёт в чат сервера от имени <code>[Metro Mine]</code> (или <code>/cancel</code>):")
                     else:
                         tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": ""})
             # Fast 3-second poll for new website whitelist requests!

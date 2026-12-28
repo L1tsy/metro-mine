@@ -387,6 +387,12 @@ async function loadServerState() {
     $('status-text').textContent = online ? 'Онлайн' : 'Офлайн';
     $('status-players').textContent = online ? `${st.players_online || 0}/${st.players_max || 20}` : '';
 
+    const adminLivePill = $('admin-live-pill');
+    if (adminLivePill) {
+      adminLivePill.className = `admin-live-pill ${online ? 'online' : 'offline'}`;
+      adminLivePill.textContent = online ? `Онлайн · ${st.players_online || 0}/${st.players_max || 20}` : 'Офлайн';
+    }
+
     $('connect-status-meta').textContent = online
       ? `Сервер онлайн · Игроков: ${st.players_online || 0}/${st.players_max || 20}`
       : 'Сервер выключен. Схема метро доступна офлайн.';
@@ -471,6 +477,32 @@ async function loadServerState() {
     chunksRenderer.setChunksData(chunksPayload);
     $('chunks-count').textContent = chunksRenderer.chunks.length.toLocaleString('ru-RU');
   }
+
+  // 5. Dynamic Banner Slideshow Gallery from Supabase server_state (key='gallery')
+  if (byKey.gallery?.payload && Array.isArray(byKey.gallery.payload.slides) && byKey.gallery.payload.slides.length > 0) {
+    const gPayload = byKey.gallery.payload;
+    currentGalleryConfig = {
+      slides: gPayload.slides.map(s => ({
+        src: String(s.src || ''),
+        caption: String(s.caption || ''),
+        storagePath: s.storagePath ? String(s.storagePath) : '',
+        hidden: Boolean(s.hidden)
+      })).filter(s => s.src),
+      intervalMs: Number.isFinite(Number(gPayload.intervalMs)) ? Number(gPayload.intervalMs) : 5500
+    };
+    const sig = JSON.stringify(currentGalleryConfig);
+    if (sig !== lastAppliedGallerySig) {
+      lastAppliedGallerySig = sig;
+      applySlidesToBanners(currentGalleryConfig.slides, currentGalleryConfig.intervalMs);
+    }
+    if (!galleryDirty) {
+      adminGalleryDraft = structuredClone(currentGalleryConfig.slides);
+      adminGalleryInterval = currentGalleryConfig.intervalMs;
+      if (!$('admin-dashboard-view').classList.contains('hidden')) {
+        renderAdminGallery();
+      }
+    }
+  }
 }
 
 /* ---------------- Whitelist Form ---------------- */
@@ -514,7 +546,287 @@ function initWhitelistForm() {
   });
 }
 
-/* ---------------- Admin Panel (Supabase Auth) ---------------- */
+/* ---------------- Admin Panel (Supabase Auth + Gallery Manager + Requests + Config) ---------------- */
+let adminRequestsCache = [];
+let adminWlFilter = 'all';
+let adminGalleryDraft = [];
+let adminGalleryInterval = 5500;
+let adminPendingDeletePaths = [];
+let galleryDirty = false;
+let currentGalleryConfig = null;
+let lastAppliedGallerySig = '';
+let slideshowTimers = [];
+
+function setGalleryDirty(dirty) {
+  galleryDirty = dirty;
+  $('gallery-dirty-hint')?.classList.toggle('hidden', !dirty);
+}
+
+function showGalleryUploadStatus(msg, type = '') {
+  const el = $('gallery-upload-status');
+  if (!el) return;
+  if (!msg) {
+    el.classList.add('hidden');
+    el.textContent = '';
+    return;
+  }
+  el.className = 'form-feedback' + (type ? ` ${type}` : '');
+  el.textContent = msg;
+}
+
+function switchAdminTab(tabName) {
+  document.querySelectorAll('[data-admin-tab]').forEach(btn => {
+    const active = btn.dataset.adminTab === tabName;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  ['gallery', 'requests', 'config'].forEach(name => {
+    const panel = $(`admin-panel-${name}`);
+    if (panel) panel.classList.toggle('hidden', name !== tabName);
+  });
+}
+
+async function compressImageToWebp(file) {
+  // Convert uploaded PNG/JPG/WebP into a crisp lightweight WebP (max 1280px wide) right in the browser
+  const imgUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Не удалось прочитать изображение'));
+      i.src = imgUrl;
+    });
+    const maxW = 1280;
+    const maxH = 720;
+    let w = img.naturalWidth || img.width;
+    let h = img.naturalHeight || img.height;
+    const ratio = Math.min(1, maxW / w, maxH / h);
+    w = Math.max(1, Math.round(w * ratio));
+    h = Math.max(1, Math.round(h * ratio));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/webp', 0.86));
+    if (blob && blob.type === 'image/webp' && blob.size > 0) {
+      return { blob, ext: 'webp', contentType: 'image/webp' };
+    }
+    const jpgBlob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.88));
+    return { blob: jpgBlob || file, ext: 'jpg', contentType: 'image/jpeg' };
+  } finally {
+    URL.revokeObjectURL(imgUrl);
+  }
+}
+
+async function handleGalleryFilesUpload(fileList) {
+  const files = [...(fileList || [])].filter(f => /^image\/(png|jpeg|webp)$/.test(f.type));
+  if (!files.length) {
+    showGalleryUploadStatus('Поддерживаются только изображения PNG, JPG и WebP.', 'err');
+    return;
+  }
+
+  const dropzone = $('gallery-dropzone');
+  dropzone.style.pointerEvents = 'none';
+  dropzone.style.opacity = '0.7';
+  let added = 0;
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      showGalleryUploadStatus(`Загрузка ${i + 1} из ${files.length}: ${f.name}…`);
+      const { blob, ext, contentType } = await compressImageToWebp(f);
+      const safeStem = f.name
+        .replace(/\.[^.]+$/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 32) || 'slide';
+      const rand = Math.random().toString(36).slice(2, 8);
+      const storagePath = `slides/${Date.now()}-${rand}-${safeStem}.${ext}`;
+
+      const { error: upErr } = await supabase.storage
+        .from('gallery')
+        .upload(storagePath, blob, { contentType, cacheControl: '31536000', upsert: false });
+
+      if (upErr) {
+        throw new Error(`Ошибка загрузки «${f.name}»: ${upErr.message}`);
+      }
+
+      const { data: pub } = supabase.storage.from('gallery').getPublicUrl(storagePath);
+      const prettyCaption = f.name
+        .replace(/\.[^.]+$/, '')
+        .replace(/^\d+[-_\s]+/, '')
+        .replace(/[-_]+/g, ' ')
+        .trim()
+        .slice(0, 64);
+
+      adminGalleryDraft.push({
+        src: pub.publicUrl,
+        caption: prettyCaption || 'Metro Mine',
+        storagePath,
+        hidden: false
+      });
+      added++;
+    }
+
+    if (added > 0) {
+      setGalleryDirty(true);
+      renderAdminGallery();
+      showGalleryUploadStatus(`Загружено фото: ${added}. Проверь подписи и нажми «Сохранить ротацию».`, 'ok');
+    }
+  } catch (err) {
+    showGalleryUploadStatus(err.message || String(err), 'err');
+  } finally {
+    dropzone.style.pointerEvents = '';
+    dropzone.style.opacity = '';
+    $('gallery-file-input').value = '';
+  }
+}
+
+function getSlideSourceLabel(slide) {
+  if (slide.storagePath || String(slide.src).includes('/storage/v1/object/public/gallery/')) {
+    return 'Облако Supabase Storage';
+  }
+  if (String(slide.src).startsWith('gallery/')) {
+    return `Базовая галерея · ${slide.src}`;
+  }
+  return slide.src;
+}
+
+function renderAdminGallery() {
+  const list = $('admin-gallery-list');
+  if (!list) return;
+
+  const activeCount = adminGalleryDraft.filter(s => !s.hidden).length;
+  const badge = $('admin-tab-gallery-count');
+  if (badge) badge.textContent = String(activeCount);
+
+  const sel = $('gallery-interval-select');
+  if (sel) sel.value = String(adminGalleryInterval);
+
+  if (!adminGalleryDraft.length) {
+    list.innerHTML = '<div style="color:var(--text-muted);font-size:14px;padding:18px;text-align:center">Список фото пуст. Загрузи скриншоты выше или нажми «Сбросить к базовым».</div>';
+    return;
+  }
+
+  list.innerHTML = '';
+  adminGalleryDraft.forEach((slide, idx) => {
+    const row = document.createElement('div');
+    row.className = 'gallery-item' + (slide.hidden ? ' is-hidden' : '');
+    row.innerHTML = `
+      <span class="gallery-idx">${idx + 1}</span>
+      <div class="gallery-thumb-wrap">
+        <img class="gallery-thumb" src="${escapeHtml(slide.src)}" alt="${escapeHtml(slide.caption || 'Слайд')}" loading="lazy" />
+        ${slide.hidden ? '<span class="gallery-hidden-tag">Скрыто</span>' : ''}
+      </div>
+      <div class="gallery-meta">
+        <input type="text" name="slide-caption-${idx}" class="gallery-caption-input" value="${escapeHtml(slide.caption || '')}" maxlength="64" placeholder="Подпись на фото (например, ст. Вишнёвая)" aria-label="Подпись слайда ${idx + 1}" />
+        <span class="gallery-source" title="${escapeHtml(slide.src)}">${escapeHtml(getSlideSourceLabel(slide))}</span>
+      </div>
+      <div class="gallery-actions">
+        <button type="button" class="icon-action-btn" data-act="up" title="Выше в очереди" aria-label="Поднять слайд" ${idx === 0 ? 'disabled' : ''}>${icon('up')}</button>
+        <button type="button" class="icon-action-btn" data-act="down" title="Ниже в очереди" aria-label="Опустить слайд" ${idx === adminGalleryDraft.length - 1 ? 'disabled' : ''}>${icon('down')}</button>
+        <button type="button" class="icon-action-btn ${slide.hidden ? 'muted-on' : ''}" data-act="toggle" title="${slide.hidden ? 'Показать в ротации' : 'Скрыть из ротации'}" aria-label="${slide.hidden ? 'Показать слайд' : 'Скрыть слайд'}">${icon(slide.hidden ? 'eye-off' : 'eye')}</button>
+        <button type="button" class="icon-action-btn danger" data-act="delete" title="Удалить слайд" aria-label="Удалить слайд">${icon('trash')}</button>
+      </div>
+    `;
+
+    row.querySelector('.gallery-caption-input').addEventListener('input', (e) => {
+      adminGalleryDraft[idx].caption = e.target.value;
+      setGalleryDirty(true);
+    });
+
+    row.querySelector('[data-act="up"]').addEventListener('click', () => {
+      if (idx <= 0) return;
+      [adminGalleryDraft[idx - 1], adminGalleryDraft[idx]] = [adminGalleryDraft[idx], adminGalleryDraft[idx - 1]];
+      setGalleryDirty(true);
+      renderAdminGallery();
+    });
+
+    row.querySelector('[data-act="down"]').addEventListener('click', () => {
+      if (idx >= adminGalleryDraft.length - 1) return;
+      [adminGalleryDraft[idx + 1], adminGalleryDraft[idx]] = [adminGalleryDraft[idx], adminGalleryDraft[idx + 1]];
+      setGalleryDirty(true);
+      renderAdminGallery();
+    });
+
+    row.querySelector('[data-act="toggle"]').addEventListener('click', () => {
+      adminGalleryDraft[idx].hidden = !adminGalleryDraft[idx].hidden;
+      setGalleryDirty(true);
+      renderAdminGallery();
+    });
+
+    row.querySelector('[data-act="delete"]').addEventListener('click', () => {
+      const [removed] = adminGalleryDraft.splice(idx, 1);
+      if (removed?.storagePath) {
+        adminPendingDeletePaths.push(removed.storagePath);
+      } else if (removed?.src && removed.src.includes('/storage/v1/object/public/gallery/')) {
+        const p = removed.src.split('/storage/v1/object/public/gallery/')[1];
+        if (p) adminPendingDeletePaths.push(decodeURIComponent(p));
+      }
+      setGalleryDirty(true);
+      renderAdminGallery();
+    });
+
+    list.appendChild(row);
+  });
+}
+
+async function saveAdminGallery() {
+  const btn = $('gallery-save-btn');
+  const activeCount = adminGalleryDraft.filter(s => !s.hidden).length;
+  if (!adminGalleryDraft.length || activeCount === 0) {
+    showGalleryUploadStatus('Должно остаться хотя бы одно видимое фото в ротации.', 'err');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Сохранение…';
+  showGalleryUploadStatus('');
+
+  const payload = {
+    slides: adminGalleryDraft.map(s => ({
+      src: s.src,
+      caption: (s.caption || '').trim(),
+      storagePath: s.storagePath || '',
+      hidden: Boolean(s.hidden)
+    })),
+    intervalMs: adminGalleryInterval
+  };
+
+  const { error } = await supabase.from('server_state').upsert({
+    key: 'gallery',
+    payload,
+    updated_at: new Date().toISOString()
+  });
+
+  btn.disabled = false;
+  btn.textContent = 'Сохранить ротацию';
+
+  if (error) {
+    showGalleryUploadStatus(`Ошибка сохранения: ${error.message}`, 'err');
+    return;
+  }
+
+  // Clean up deleted cloud files from Supabase Storage
+  if (adminPendingDeletePaths.length > 0) {
+    const toRemove = [...new Set(adminPendingDeletePaths)];
+    adminPendingDeletePaths = [];
+    await supabase.storage.from('gallery').remove(toRemove).catch(() => {});
+  }
+
+  currentGalleryConfig = payload;
+  lastAppliedGallerySig = JSON.stringify(payload);
+  setGalleryDirty(false);
+  applySlidesToBanners(payload.slides, payload.intervalMs);
+  showGalleryUploadStatus(`Ротация сохранена и сразу обновлена на сайте (${activeCount} фото)!`, 'ok');
+}
+
 function initAdminPanel() {
   const modal = $('admin-modal');
   const setOpen = (open) => {
@@ -526,7 +838,7 @@ function initAdminPanel() {
   modal.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') setOpen(false);
     if (e.key !== 'Tab') return;
-    const items = [...modal.querySelectorAll('button:enabled, input:enabled')].filter(el => el.getClientRects().length);
+    const items = [...modal.querySelectorAll('button:enabled, input:enabled, select:enabled')].filter(el => el.getClientRects().length);
     const first = items[0], last = items.at(-1);
     if (e.shiftKey && e.target === first || !e.shiftKey && e.target === last) {
       e.preventDefault();
@@ -539,6 +851,71 @@ function initAdminPanel() {
   });
   $('admin-close-btn').addEventListener('click', () => setOpen(false));
   modal.addEventListener('click', (e) => { if (e.target === modal) setOpen(false); });
+
+  // Admin navigation tabs
+  document.querySelectorAll('[data-admin-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchAdminTab(btn.dataset.adminTab));
+  });
+
+  // Gallery upload drag & drop + click
+  const dropzone = $('gallery-dropzone');
+  const fileInput = $('gallery-file-input');
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+  fileInput.addEventListener('change', (e) => handleGalleryFilesUpload(e.target.files));
+  dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer?.files?.length) handleGalleryFilesUpload(e.dataTransfer.files);
+  });
+
+  // Add slide by external URL
+  $('gallery-add-url-btn').addEventListener('click', () => {
+    const url = $('gallery-add-url').value.trim();
+    const caption = $('gallery-add-caption').value.trim();
+    if (!/^https?:\/\/.+/i.test(url)) {
+      showGalleryUploadStatus('Введи корректную ссылку, начинающуюся с https://', 'err');
+      return;
+    }
+    adminGalleryDraft.push({ src: url, caption: caption || 'Metro Mine', storagePath: '', hidden: false });
+    $('gallery-add-url').value = '';
+    $('gallery-add-caption').value = '';
+    setGalleryDirty(true);
+    renderAdminGallery();
+    showGalleryUploadStatus('Фото по ссылке добавлено. Нажми «Сохранить ротацию».', 'ok');
+  });
+
+  $('gallery-interval-select').addEventListener('change', (e) => {
+    adminGalleryInterval = Number(e.target.value) || 0;
+    setGalleryDirty(true);
+  });
+
+  $('gallery-save-btn').addEventListener('click', saveAdminGallery);
+
+  $('gallery-reset-btn').addEventListener('click', () => {
+    for (const s of adminGalleryDraft) {
+      if (s?.storagePath) adminPendingDeletePaths.push(s.storagePath);
+    }
+    adminGalleryDraft = DEFAULT_SLIDES.map(s => ({ ...s, storagePath: '', hidden: false }));
+    adminGalleryInterval = 5500;
+    setGalleryDirty(true);
+    renderAdminGallery();
+    showGalleryUploadStatus('Восстановлены 6 базовых скриншотов. Нажми «Сохранить ротацию», чтобы применить.', '');
+  });
+
+  // Whitelist filters & search
+  document.querySelectorAll('[data-wl-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      adminWlFilter = btn.dataset.wlFilter;
+      document.querySelectorAll('[data-wl-filter]').forEach(b => b.classList.toggle('active', b === btn));
+      renderAdminRequests();
+    });
+  });
+  $('admin-wl-search').addEventListener('input', renderAdminRequests);
 
   $('admin-login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -561,7 +938,11 @@ function initAdminPanel() {
     await refreshAdminSession();
   });
 
-  $('admin-refresh-btn').addEventListener('click', loadAdminRequests);
+  $('admin-refresh-btn').addEventListener('click', async () => {
+    setGalleryDirty(false);
+    await loadServerState();
+    await refreshAdminSession();
+  });
 
   $('admin-config-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -569,15 +950,19 @@ function initAdminPanel() {
       ...currentConfig,
       radmin_ip: $('cfg-ip').value.trim(),
       radmin_network: $('cfg-radmin').value.trim(),
+      radmin_password: $('cfg-radmin-pass').value.trim(),
+      mc_version: $('cfg-mc-ver').value.trim(),
       mods_url: $('cfg-mods-url').value.trim(),
-      resourcepacks_url: $('cfg-rp-url').value.trim()
+      resourcepacks_url: $('cfg-rp-url').value.trim(),
+      squaremap_url: $('cfg-sq-url').value.trim(),
+      bluemap_url: $('cfg-bm-url').value.trim()
     };
     const { error } = await supabase.from('server_state').upsert({
       key: 'config',
       payload: updated,
       updated_at: new Date().toISOString()
     });
-    $('cfg-save-status').textContent = error ? `Ошибка: ${error.message}` : 'Сохранено!';
+    $('cfg-save-status').textContent = error ? `Ошибка: ${error.message}` : 'Настройки сохранены!';
     if (!error) await loadServerState();
   });
 }
@@ -592,35 +977,71 @@ async function refreshAdminSession() {
     $('admin-user-email').textContent = session.user.email;
     $('cfg-ip').value = currentConfig.radmin_ip || '';
     $('cfg-radmin').value = currentConfig.radmin_network || '';
+    $('cfg-radmin-pass').value = currentConfig.radmin_password || '';
+    $('cfg-mc-ver').value = currentConfig.mc_version || '';
     $('cfg-mods-url').value = currentConfig.mods_url || '';
     $('cfg-rp-url').value = currentConfig.resourcepacks_url || '';
+    $('cfg-sq-url').value = currentConfig.squaremap_url || '';
+    $('cfg-bm-url').value = currentConfig.bluemap_url || '';
+
+    if (!galleryDirty) {
+      adminGalleryDraft = currentGalleryConfig?.slides?.length
+        ? structuredClone(currentGalleryConfig.slides)
+        : DEFAULT_SLIDES.map(s => ({ ...s, storagePath: '', hidden: false }));
+      adminGalleryInterval = currentGalleryConfig?.intervalMs ?? 5500;
+      adminPendingDeletePaths = [];
+    }
+    showGalleryUploadStatus('');
+    renderAdminGallery();
     await loadAdminRequests();
   }
 }
 
 async function loadAdminRequests() {
   const box = $('admin-requests-list');
-  box.innerHTML = '<div style="color:var(--text-muted);font-size:13px">Загрузка…</div>';
+  box.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:10px 0">Загрузка…</div>';
 
   const { data, error } = await supabase
     .from('whitelist_requests')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(50);
+    .limit(80);
 
   if (error) {
     box.innerHTML = `<div style="color:var(--accent);font-size:13px">Нет доступа (${escapeHtml(error.message)}). Убедись, что у аккаунта задана роль admin.</div>`;
     return;
   }
 
-  if (!data.length) {
-    box.innerHTML = '<div style="color:var(--text-muted);font-size:13px">Заявок пока нет.</div>';
+  adminRequestsCache = data || [];
+  const pendingCnt = adminRequestsCache.filter(r => r.status === 'pending').length;
+  const badge = $('admin-tab-wl-count');
+  if (badge) {
+    badge.textContent = String(pendingCnt || adminRequestsCache.length);
+    badge.classList.toggle('alert', pendingCnt > 0);
+  }
+  renderAdminRequests();
+}
+
+function renderAdminRequests() {
+  const box = $('admin-requests-list');
+  const q = ($('admin-wl-search')?.value || '').trim().toLowerCase();
+  const filtered = adminRequestsCache.filter(r => {
+    if (adminWlFilter !== 'all' && r.status !== adminWlFilter) return false;
+    if (q) {
+      const hay = `${r.mc_username || ''} ${r.contact || ''} ${r.note || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!filtered.length) {
+    box.innerHTML = '<div style="color:var(--text-muted);font-size:13px;padding:12px 0">Заявок по этому фильтру нет.</div>';
     return;
   }
 
   box.innerHTML = '';
   const statuses = { pending: 'На проверке', approved: 'Одобрена', rejected: 'Отклонена' };
-  for (const r of data) {
+  for (const r of filtered) {
     const row = document.createElement('div');
     row.className = 'req-row';
     const meta = [r.contact, r.note].filter(Boolean).join(' · ') || 'Без комментария';
@@ -631,16 +1052,21 @@ async function loadAdminRequests() {
       </div>
       <div class="req-actions">
         <span class="badge-status badge-${escapeHtml(r.status)}">${escapeHtml(statuses[r.status] || r.status)}</span>
-        ${r.status !== 'approved' ? `<button class="btn btn-sm btn-primary" data-act="approved" aria-label="Одобрить заявку">${icon('check')}</button>` : ''}
-        ${r.status !== 'rejected' ? `<button class="btn btn-sm btn-ghost" data-act="rejected" aria-label="Отклонить заявку">${icon('close')}</button>` : ''}
+        ${r.status !== 'approved' ? `<button type="button" class="btn btn-sm btn-primary" data-act="approved" title="Одобрить" aria-label="Одобрить заявку">${icon('check')}</button>` : ''}
+        ${r.status !== 'rejected' ? `<button type="button" class="btn btn-sm btn-ghost" data-act="rejected" title="Отклонить" aria-label="Отклонить заявку">${icon('close')}</button>` : ''}
+        <button type="button" class="icon-action-btn danger" data-act="delete" title="Удалить запись" aria-label="Удалить заявку">${icon('trash')}</button>
       </div>
     `;
     row.querySelectorAll('button[data-act]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        await supabase.from('whitelist_requests').update({
-          status: btn.dataset.act,
-          reviewed_at: new Date().toISOString()
-        }).eq('id', r.id);
+        if (btn.dataset.act === 'delete') {
+          await supabase.from('whitelist_requests').delete().eq('id', r.id);
+        } else {
+          await supabase.from('whitelist_requests').update({
+            status: btn.dataset.act,
+            reviewed_at: new Date().toISOString()
+          }).eq('id', r.id);
+        }
         await loadAdminRequests();
       });
     });
@@ -666,42 +1092,43 @@ const DEFAULT_SLIDES = [
   { src: 'gallery/06-city-view.webp', caption: 'Городские кварталы' }
 ];
 
-async function initBannerSlideshow() {
+function applySlidesToBanners(rawSlides, intervalMs = 5500) {
+  // Clear any previously registered auto-advance timers
+  slideshowTimers.forEach(id => clearInterval(id));
+  slideshowTimers = [];
+
   const containers = [...document.querySelectorAll('[data-slideshow]')];
   if (!containers.length) return;
 
-  let slides = DEFAULT_SLIDES;
-  try {
-    const r = await fetch('./gallery/slides.json?v=5');
-    if (r.ok) {
-      const parsed = await r.json();
-      if (Array.isArray(parsed) && parsed.length > 0) slides = parsed;
-    }
-  } catch (_) {}
+  const activeSlides = (Array.isArray(rawSlides) ? rawSlides : []).filter(s => s && s.src && !s.hidden);
+  const slides = activeSlides.length > 0 ? activeSlides : DEFAULT_SLIDES;
 
   containers.forEach((box) => {
-    box.innerHTML = '';
+    // Clone node to drop old click/hover listeners cleanly on live update
+    const freshBox = box.cloneNode(false);
+    box.replaceWith(freshBox);
+
     const imgs = slides.map((s, idx) => {
       const img = document.createElement('img');
       img.className = 'slide-img' + (idx === 0 ? ' active' : '');
       img.src = s.src;
       img.alt = s.caption || 'Metro Mine';
-      img.setAttribute('aria-hidden', 'true'); // The visible caption names the current slide.
+      img.setAttribute('aria-hidden', 'true');
       img.width = 960;
       img.height = 340;
       img.loading = idx === 0 ? 'eager' : 'lazy';
-      box.appendChild(img);
+      freshBox.appendChild(img);
       return img;
     });
 
     const grad = document.createElement('div');
     grad.className = 'slide-gradient';
-    box.appendChild(grad);
+    freshBox.appendChild(grad);
 
     const captionEl = document.createElement('span');
     captionEl.className = 'slide-caption';
     captionEl.textContent = slides[0]?.caption || '';
-    box.appendChild(captionEl);
+    freshBox.appendChild(captionEl);
 
     const dotsWrap = document.createElement('div');
     dotsWrap.className = 'slide-dots';
@@ -718,10 +1145,10 @@ async function initBannerSlideshow() {
       dotsWrap.appendChild(b);
       return b;
     });
-    box.appendChild(dotsWrap);
+    freshBox.appendChild(dotsWrap);
 
     let current = 0;
-    let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let paused = intervalMs <= 0 || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let hovered = false;
     const pause = document.createElement('button');
     pause.type = 'button';
@@ -736,7 +1163,7 @@ async function initBannerSlideshow() {
       paused = !paused;
       syncPause();
     });
-    if (slides.length > 1) box.appendChild(pause);
+    if (slides.length > 1 && intervalMs > 0) freshBox.appendChild(pause);
 
     const show = (nextIdx) => {
       const next = (nextIdx + slides.length) % slides.length;
@@ -751,16 +1178,31 @@ async function initBannerSlideshow() {
       captionEl.textContent = slides[current]?.caption || '';
     };
 
-    box.addEventListener('click', () => show(current + 1));
-    box.addEventListener('mouseenter', () => { hovered = true; });
-    box.addEventListener('mouseleave', () => { hovered = false; });
+    freshBox.addEventListener('click', () => show(current + 1));
+    freshBox.addEventListener('mouseenter', () => { hovered = true; });
+    freshBox.addEventListener('mouseleave', () => { hovered = false; });
 
-    if (slides.length > 1) {
-      setInterval(() => {
-        if (!paused && !hovered && !box.querySelector('.slide-dot:focus-visible') && box.offsetParent !== null) show(current + 1);
-      }, 5500);
+    if (slides.length > 1 && intervalMs > 0) {
+      const tid = setInterval(() => {
+        if (!paused && !hovered && !freshBox.querySelector('.slide-dot:focus-visible') && freshBox.offsetParent !== null) {
+          show(current + 1);
+        }
+      }, intervalMs);
+      slideshowTimers.push(tid);
     }
   });
+}
+
+async function initBannerSlideshow() {
+  let slides = DEFAULT_SLIDES;
+  try {
+    const r = await fetch('./gallery/slides.json?v=6');
+    if (r.ok) {
+      const parsed = await r.json();
+      if (Array.isArray(parsed) && parsed.length > 0) slides = parsed;
+    }
+  } catch (_) {}
+  applySlidesToBanners(slides, 5500);
 }
 
 /* ---------------- Bootstrap ---------------- */
