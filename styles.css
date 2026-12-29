@@ -4986,3 +4986,11 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Clean wrapping admin tabs on desktop (no horizontal scrollbar!) */
+@media (min-width: 961px) {
+  .admin-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+}

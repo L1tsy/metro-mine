@@ -764,7 +764,7 @@ function switchAdminTab(tabName) {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
   });
-  ['news', 'support', 'builds', 'gallery', 'requests', 'config'].forEach(name => {
+  ['news', 'support', 'builds', 'gallery', 'requests', 'server', 'history', 'config'].forEach(name => {
     const panel = $(`admin-panel-${name}`);
     if (panel) panel.classList.toggle('hidden', name !== tabName);
   });
@@ -773,6 +773,10 @@ function switchAdminTab(tabName) {
     loadBuildPlans();
   } else if (tabName === 'support') {
     loadAdminSupportTickets();
+  } else if (tabName === 'server') {
+    loadServerCommands();
+  } else if (tabName === 'history') {
+    renderAdminHistory();
   }
 }
 
