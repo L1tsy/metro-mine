@@ -92,7 +92,7 @@ function ensureVisibleMapLoaded() {
 
 function switchTab(tabName) {
   if (tabName !== 'admin') lastNonAdminTab = tabName;
-  const homeGroup = tabName === 'home' || tabName === 'history';
+  const homeGroup = tabName === 'home' || tabName === 'history' || tabName === 'gallery';
   document.querySelectorAll('.nav-tab').forEach(btn => {
     const active = btn.dataset.tab === 'home' ? homeGroup : btn.dataset.tab === tabName;
     btn.classList.toggle('active', active);
@@ -120,6 +120,8 @@ function switchTab(tabName) {
     refreshAdminSession();
   } else if (tabName === 'history') {
     renderHistoryPage();
+  } else if (tabName === 'gallery') {
+    loadCommunityGallery();
   } else if (tabName === 'profile') {
     refreshProfileSession();
   }
@@ -142,7 +144,9 @@ function initTabs() {
     });
     btn.addEventListener('click', (e) => {
       if (btn.id === 'nav-home') {
-        const onHomeGroup = $('tab-home')?.classList.contains('active') || $('tab-history')?.classList.contains('active');
+        const onHomeGroup = $('tab-home')?.classList.contains('active')
+          || $('tab-history')?.classList.contains('active')
+          || $('tab-gallery')?.classList.contains('active');
         if (e.target.closest('.nav-caret') || onHomeGroup) {
           e.stopPropagation();
           const dd = $('nav-home-dropdown');
@@ -175,6 +179,7 @@ function initTabs() {
 
   $('open-profile-btn')?.addEventListener('click', () => switchTab('profile'));
   $('history-back-home')?.addEventListener('click', () => switchTab('home'));
+  $('comm-gallery-back-home')?.addEventListener('click', () => switchTab('home'));
   $('history-admin-edit-btn')?.addEventListener('click', () => {
     switchTab('admin');
     setTimeout(() => switchAdminTab('history'), 60);
@@ -3995,12 +4000,309 @@ function initLiveTrainsMap() {
   });
 }
 
+/* ============================================================================
+   COMMUNITY SCREENSHOTS GALLERY (1-10 photos, max 50 MB total)
+   ============================================================================ */
+const MAX_COMM_GAL_BYTES = 50 * 1024 * 1024;
+const MAX_COMM_GAL_FILES = 10;
+let commGalDraftFiles = []; // [{ file, previewUrl, caption }]
+let commLbImages = [];
+let commLbIndex = 0;
+
+function openCommLightbox(images, startIdx = 0) {
+  if (!Array.isArray(images) || !images.length) return;
+  commLbImages = images;
+  commLbIndex = Math.max(0, Math.min(images.length - 1, startIdx));
+  const modal = $('comm-lightbox-modal');
+  if (!modal) return;
+  const renderLb = () => {
+    const cur = commLbImages[commLbIndex];
+    $('comm-lb-img').src = safeImageUrl(cur?.url) || '';
+    $('comm-lb-caption').textContent = cur?.caption || '';
+    $('comm-lb-counter').textContent = `${commLbIndex + 1} / ${commLbImages.length}`;
+    $('comm-lb-prev').style.display = commLbImages.length > 1 ? 'flex' : 'none';
+    $('comm-lb-next').style.display = commLbImages.length > 1 ? 'flex' : 'none';
+  };
+  renderLb();
+  modal._renderLb = renderLb;
+  modal.classList.remove('hidden');
+}
+
+function renderCommGalPreviews() {
+  const box = $('comm-gal-previews');
+  const pill = $('comm-gal-size-pill');
+  const totalBytes = commGalDraftFiles.reduce((acc, x) => acc + (x.file?.size || 0), 0);
+  if (pill) {
+    pill.textContent = `${(totalBytes / (1024 * 1024)).toFixed(1)} / 50 МБ`;
+    pill.style.color = totalBytes > MAX_COMM_GAL_BYTES ? 'var(--accent, #E42313)' : '';
+  }
+  if (!box) return;
+  if (!commGalDraftFiles.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = '';
+  commGalDraftFiles.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'comm-gal-prev-item';
+    card.innerHTML = `
+      <img src="${item.previewUrl}" alt="" />
+      <button type="button" class="comm-gal-prev-rm" title="Убрать">×</button>
+      <input type="text" maxlength="120" placeholder="Подпись к фото…" value="${escapeHtml(item.caption || '')}" />
+    `;
+    card.querySelector('.comm-gal-prev-rm').addEventListener('click', () => {
+      URL.revokeObjectURL(item.previewUrl);
+      commGalDraftFiles.splice(idx, 1);
+      renderCommGalPreviews();
+    });
+    card.querySelector('input').addEventListener('input', (e) => {
+      commGalDraftFiles[idx].caption = e.target.value;
+    });
+    box.appendChild(card);
+  });
+}
+
+async function loadCommunityGallery() {
+  const grid = $('comm-gallery-grid');
+  const empty = $('comm-gallery-empty');
+  if (!grid) return;
+
+  const [{ data: posts }, { data: { session } }] = await Promise.all([
+    supabase.from('gallery_posts').select('*').order('created_at', { ascending: false }).limit(60),
+    supabase.auth.getSession()
+  ]);
+
+  const uid = session?.user?.id || '';
+  const isAdmin = session?.user?.app_metadata?.role === 'admin';
+  const rows = posts || [];
+  grid.innerHTML = '';
+  if (!rows.length) {
+    empty?.classList.remove('hidden');
+    return;
+  }
+  empty?.classList.add('hidden');
+
+  for (const post of rows) {
+    const imgs = (Array.isArray(post.images) ? post.images : []).filter(x => safeImageUrl(x?.url));
+    if (!imgs.length) continue;
+    const canDel = Boolean(uid && (post.user_id === uid || isAdmin));
+    const card = document.createElement('article');
+    card.className = 'comm-post-card';
+    const avaUrl = safeImageUrl(post.avatar_url);
+    const avaHtml = avaUrl
+      ? `<img src="${escapeHtml(avaUrl)}" alt="" loading="lazy" />`
+      : escapeHtml((post.author_name || 'M').slice(0, 2).toUpperCase());
+
+    const showImgs = imgs.slice(0, 4);
+    const gridCls = showImgs.length === 1 ? 'cnt-1' : (showImgs.length === 2 ? 'cnt-2' : 'cnt-multi');
+    const extraCnt = imgs.length - showImgs.length;
+
+    card.innerHTML = `
+      <div class="comm-post-head">
+        <div class="comm-post-author-wrap">
+          <div class="news-comment-ava">${avaHtml}</div>
+          <div>
+            <div class="news-comment-author">
+              ${escapeHtml(post.author_name)}
+              ${post.is_verified ? '<span class="news-comment-verified" title="Подтверждённый игрок Metro Mine">✓</span>' : ''}
+            </div>
+            <div class="comm-post-sub">${escapeHtml(formatDateTimeRu(post.created_at))} · ${quantity(imgs.length, 'фото', 'фото', 'фото')}</div>
+          </div>
+        </div>
+        ${canDel ? '<button type="button" class="news-comment-del">Удалить</button>' : ''}
+      </div>
+      <div class="comm-post-media-grid ${gridCls}">
+        ${showImgs.map((im, i) => `
+          <button type="button" class="comm-post-thumb" data-img-idx="${i}">
+            <img src="${escapeHtml(safeImageUrl(im.url))}" alt="${escapeHtml(im.caption || post.caption)}" loading="lazy" />
+            ${i === showImgs.length - 1 && extraCnt > 0 ? `<span class="comm-post-more-badge">+${extraCnt}</span>` : ''}
+          </button>
+        `).join('')}
+      </div>
+      <div class="comm-post-body">
+        <p class="comm-post-caption">${escapeHtml(post.caption)}</p>
+      </div>
+    `;
+
+    card.querySelectorAll('.comm-post-thumb').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.imgIdx) || 0;
+        openCommLightbox(imgs.map(im => ({ url: im.url, caption: im.caption || post.caption })), idx);
+      });
+    });
+
+    card.querySelector('.news-comment-del')?.addEventListener('click', async () => {
+      if (!confirm('Удалить эту публикацию из галереи?')) return;
+      const paths = imgs.map(im => im.path).filter(Boolean);
+      if (paths.length) await supabase.storage.from('gallery').remove(paths);
+      await supabase.from('gallery_posts').delete().eq('id', post.id);
+      await loadCommunityGallery();
+    });
+
+    grid.appendChild(card);
+  }
+}
+
+function initCommunityGalleryUI() {
+  const form = $('comm-gallery-form');
+  const fileInp = $('comm-gal-files');
+  const stEl = $('comm-gal-status');
+
+  const setGalStatus = (msg, kind = '') => {
+    if (!stEl) return;
+    if (!msg) { stEl.classList.add('hidden'); return; }
+    stEl.textContent = msg;
+    stEl.className = `form-feedback ${kind}`;
+    stEl.classList.remove('hidden');
+  };
+
+  $('comm-gallery-toggle-btn')?.addEventListener('click', async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      switchTab('profile');
+      return;
+    }
+    form?.classList.toggle('hidden');
+    setGalStatus('');
+  });
+
+  $('comm-gal-cancel-btn')?.addEventListener('click', () => {
+    commGalDraftFiles.forEach(x => URL.revokeObjectURL(x.previewUrl));
+    commGalDraftFiles = [];
+    renderCommGalPreviews();
+    form?.classList.add('hidden');
+    setGalStatus('');
+  });
+
+  $('comm-gal-dropzone')?.addEventListener('click', () => fileInp?.click());
+  fileInp?.addEventListener('change', (e) => {
+    setGalStatus('');
+    const picked = [...(e.target.files || [])];
+    if (!picked.length) return;
+    let totalBytes = commGalDraftFiles.reduce((acc, x) => acc + (x.file?.size || 0), 0);
+    for (const f of picked) {
+      if (commGalDraftFiles.length >= MAX_COMM_GAL_FILES) {
+        setGalStatus(`Максимум ${MAX_COMM_GAL_FILES} скриншотов в одной публикации.`, 'err');
+        break;
+      }
+      if (!/^image\/(png|jpeg|webp)$/i.test(f.type)) continue;
+      if (totalBytes + f.size > MAX_COMM_GAL_BYTES) {
+        setGalStatus('Превышен лимит 50 МБ суммарно — убери лишние файлы.', 'err');
+        break;
+      }
+      totalBytes += f.size;
+      commGalDraftFiles.push({ file: f, previewUrl: URL.createObjectURL(f), caption: '' });
+    }
+    renderCommGalPreviews();
+    fileInp.value = '';
+  });
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const caption = sanitizeText($('comm-gal-caption')?.value, 300);
+    if (!caption) return;
+    if (!commGalDraftFiles.length) {
+      setGalStatus('Выбери хотя бы 1 скриншот.', 'err');
+      return;
+    }
+    const totalBytes = commGalDraftFiles.reduce((acc, x) => acc + (x.file?.size || 0), 0);
+    if (totalBytes > MAX_COMM_GAL_BYTES) {
+      setGalStatus('Суммарный размер файлов превышает 50 МБ!', 'err');
+      return;
+    }
+
+    const btn = $('comm-gal-submit-btn');
+    btn.disabled = true;
+    setGalStatus(`Загружаем ${commGalDraftFiles.length} фото…`);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Нужно войти в профиль');
+      const uid = session.user.id;
+      const [{ data: acc }, { data: uprof }] = await Promise.all([
+        supabase.from('player_accounts').select('mc_username, verified').eq('user_id', uid).maybeSingle(),
+        supabase.from('user_profiles').select('avatar_url').eq('user_id', uid).maybeSingle()
+      ]);
+
+      const uploaded = [];
+      for (let i = 0; i < commGalDraftFiles.length; i++) {
+        const item = commGalDraftFiles[i];
+        setGalStatus(`Загрузка фото ${i + 1} из ${commGalDraftFiles.length}…`);
+        const { blob, ext, contentType } = await compressImageToWebp(item.file);
+        const path = `community/${uid}/${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from('gallery')
+          .upload(path, blob, { contentType, cacheControl: '31536000', upsert: false });
+        if (upErr) throw upErr;
+        const { data: pub } = supabase.storage.from('gallery').getPublicUrl(path);
+        uploaded.push({
+          url: pub.publicUrl,
+          caption: sanitizeText(item.caption, 120),
+          path
+        });
+      }
+
+      const authorName = (acc?.verified && acc?.mc_username)
+        ? acc.mc_username
+        : (session.user.email || 'Игрок').split('@')[0];
+      const avatarUrl = safeImageUrl(uprof?.avatar_url)
+        || ((acc?.verified && acc?.mc_username) ? `https://mc-heads.net/avatar/${encodeURIComponent(acc.mc_username)}/64` : null);
+
+      const { error: dbErr } = await supabase.from('gallery_posts').insert({
+        user_id: uid,
+        author_name: authorName,
+        avatar_url: avatarUrl,
+        is_verified: Boolean(acc?.verified),
+        caption,
+        images: uploaded
+      });
+      if (dbErr) throw dbErr;
+
+      commGalDraftFiles.forEach(x => URL.revokeObjectURL(x.previewUrl));
+      commGalDraftFiles = [];
+      renderCommGalPreviews();
+      $('comm-gal-caption').value = '';
+      form.classList.add('hidden');
+      setGalStatus('');
+      await loadCommunityGallery();
+    } catch (err) {
+      setGalStatus(`Ошибка: ${err.message || err}`, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Lightbox controls
+  const lbModal = $('comm-lightbox-modal');
+  const closeLb = () => lbModal?.classList.add('hidden');
+  $('comm-lb-close')?.addEventListener('click', closeLb);
+  lbModal?.addEventListener('click', (e) => { if (e.target === lbModal) closeLb(); });
+  $('comm-lb-prev')?.addEventListener('click', () => {
+    if (!commLbImages.length) return;
+    commLbIndex = (commLbIndex - 1 + commLbImages.length) % commLbImages.length;
+    lbModal?._renderLb?.();
+  });
+  $('comm-lb-next')?.addEventListener('click', () => {
+    if (!commLbImages.length) return;
+    commLbIndex = (commLbIndex + 1) % commLbImages.length;
+    lbModal?._renderLb?.();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!lbModal || lbModal.classList.contains('hidden')) return;
+    if (e.key === 'Escape') closeLb();
+    if (e.key === 'ArrowLeft') $('comm-lb-prev')?.click();
+    if (e.key === 'ArrowRight') $('comm-lb-next')?.click();
+  });
+}
+
 function init() {
   initTheme();
   initTabs();
   initNewsUI();
   initNewsCommentsUI();
   initHistoryUI();
+  initCommunityGalleryUI();
   initProfileUI();
   initWhitelistForm();
   initAdminPanel();

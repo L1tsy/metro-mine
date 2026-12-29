@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="preload" href="fonts/Onest.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=24" />
+  <link rel="stylesheet" href="styles.css?v=25" />
 </head>
 <body>
   <a class="skip" href="#content">Перейти к содержимому</a>
@@ -83,6 +83,13 @@
               <div>
                 <strong>История развития метро</strong>
                 <span>Хронология строительства по этапам</span>
+              </div>
+            </button>
+            <button type="button" class="nav-dropdown-item" data-tab="gallery" role="menuitem">
+              <svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg>
+              <div>
+                <strong>Галерея игроков</strong>
+                <span>Скриншоты станций и поездов от игроков</span>
               </div>
             </button>
           </div>
@@ -265,6 +272,60 @@
 
         <div id="history-timeline" class="history-timeline" aria-live="polite"></div>
         <div id="history-empty" class="news-empty hidden">Этапы развития для этой линии пока не добавлены.</div>
+      </div>
+    </section>
+
+    <!-- TAB 0C: COMMUNITY SCREENSHOTS GALLERY -->
+    <section class="tab-panel" id="tab-gallery" role="tabpanel" aria-label="Галерея игроков">
+      <div class="history-page">
+        <div class="history-hero">
+          <div>
+            <span class="history-kicker">Сообщество Metro Mine</span>
+            <h1>Галерея скриншотов</h1>
+            <p class="history-lead">Делись красивыми кадрами станций, составов и города — можно прикрепить от 1 до 10 скриншотов с подписями (до 50 МБ суммарно).</p>
+          </div>
+          <div class="history-hero-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="comm-gallery-toggle-btn">
+              <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Добавить скриншоты
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="comm-gallery-back-home">
+              <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>На главную
+            </button>
+          </div>
+        </div>
+
+        <!-- Upload Form (shown when logged in and clicked "+ Добавить скриншоты") -->
+        <form id="comm-gallery-form" class="comm-gallery-upload-card hidden">
+          <div class="news-editor-head">
+            <h3 class="admin-subcard-title">Новая публикация в галерею</h3>
+            <span class="profile-coords-pill" id="comm-gal-size-pill">0 / 50 МБ</span>
+          </div>
+
+          <div class="form-group">
+            <label for="comm-gal-caption">Общая подпись к публикации</label>
+            <input type="text" id="comm-gal-caption" required maxlength="300" placeholder="Например: Вечерний закат на станции Сталинская и новый Русич" autocomplete="off" />
+          </div>
+
+          <div class="comm-gal-dropzone" id="comm-gal-dropzone" role="button" tabindex="0">
+            <input type="file" id="comm-gal-files" accept="image/png,image/jpeg,image/webp" multiple hidden />
+            <svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg>
+            <div>
+              <strong>Выбери от 1 до 10 скриншотов (PNG / JPG / WebP)</strong>
+              <span>Максимум 50 МБ суммарно · можно добавить подпись к каждому кадру</span>
+            </div>
+          </div>
+
+          <div id="comm-gal-previews" class="comm-gal-previews hidden"></div>
+
+          <div class="admin-bar-actions">
+            <button type="submit" class="btn btn-sm btn-primary" id="comm-gal-submit-btn">Опубликовать</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="comm-gal-cancel-btn">Отмена</button>
+          </div>
+          <div class="form-feedback hidden" id="comm-gal-status" role="status"></div>
+        </form>
+
+        <div id="comm-gallery-grid" class="comm-gallery-grid" aria-live="polite"></div>
+        <div id="comm-gallery-empty" class="news-empty hidden">В галерее пока нет публикаций — загрузи первый скриншот!</div>
       </div>
     </section>
 
@@ -1329,6 +1390,22 @@
     </section>
   </main>
 
+  <!-- Fullscreen Gallery Lightbox -->
+  <div class="modal-backdrop hidden" id="comm-lightbox-modal" role="dialog" aria-modal="true" aria-label="Просмотр скриншота">
+    <div class="modal-box comm-lightbox-box">
+      <div class="modal-header">
+        <span id="comm-lb-counter" class="profile-coords-pill">1 / 1</span>
+        <button type="button" class="popover-close" id="comm-lb-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="comm-lb-stage">
+        <button type="button" class="comm-lb-nav" id="comm-lb-prev" aria-label="Предыдущее фото">‹</button>
+        <img id="comm-lb-img" src="" alt="" />
+        <button type="button" class="comm-lb-nav" id="comm-lb-next" aria-label="Следующее фото">›</button>
+      </div>
+      <p id="comm-lb-caption" class="comm-lb-caption"></p>
+    </div>
+  </div>
+
   <!-- Install Guide Modal -->
   <div class="modal-backdrop hidden" id="install-guide-modal" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
     <div class="modal-box install-guide-card">
@@ -1497,6 +1574,6 @@
   </div>
 
   <script src="vendor/supabase.js"></script>
-  <script type="module" src="app.js?v=25"></script>
+  <script type="module" src="app.js?v=26"></script>
 </body>
 </html>
