@@ -11,11 +11,25 @@
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="preload" href="fonts/Onest.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body>
   <a class="skip" href="#content">Перейти к содержимому</a>
   <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8 8h7M8 12h7M8 16h4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l1 6 3 3v2H5v-2l3-3z"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m6 6-6-6 6-6"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8.5 8.5 0 0 1-12.5 7.5L3 21l1.6-4.8A8.5 8.5 0 1 1 21 12Z"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+    <symbol id="i-hammer" viewBox="0 0 24 24"><path d="m14.5 5.5 4 4L9 19l-4-4 9.5-9.5Z"/><path d="m12 3 4 4-2 2-4-4zM3 21l3-3"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.4 8 9 4.6-.6 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
     <symbol id="i-train" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="4"/><path d="M5 11h14m-7-8v8m-4 4h.3m7.4 0h.3M9 18l-3 3m9-3 3 3"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
     <symbol id="i-plug" viewBox="0 0 24 24"><path d="m15 6 3-3m0 7 4-4M2 22l6-6m1-8 7 7-2 2a5 5 0 0 1-7-7zM7 6l11 11"/></symbol>
@@ -45,13 +59,35 @@
   <!-- Top Transit Header -->
   <header class="topbar">
     <div class="topbar-left">
-      <button class="brand" id="brand-home" aria-label="Metro Mine — к схеме метро">
+      <button class="brand" id="brand-home" aria-label="Metro Mine — на главную">
         <img src="./logo.png" class="metro-m-img" alt="" width="38" height="38" />
         <span class="brand-title" translate="no">Metro Mine</span>
       </button>
 
       <nav class="nav-tabs" role="tablist" aria-label="Разделы портала">
-        <button class="nav-tab active" data-tab="metro" id="nav-metro" aria-controls="tab-metro" role="tab" aria-selected="true">
+        <div class="nav-dropdown" id="nav-home-dropdown">
+          <button class="nav-tab active" data-tab="home" id="nav-home" aria-controls="tab-home" role="tab" aria-selected="true" aria-haspopup="menu" aria-expanded="false">
+            <svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Главная
+            <svg class="icon nav-caret" aria-hidden="true"><use href="#i-down"/></svg>
+          </button>
+          <div class="nav-dropdown-menu" id="nav-home-menu" role="menu" aria-label="Подразделы главной">
+            <button type="button" class="nav-dropdown-item active" data-tab="home" role="menuitem">
+              <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
+              <div>
+                <strong>Обзор и новости</strong>
+                <span>Свежие события, линии и статистика</span>
+              </div>
+            </button>
+            <button type="button" class="nav-dropdown-item" data-tab="history" role="menuitem">
+              <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
+              <div>
+                <strong>История развития метро</strong>
+                <span>Хронология строительства по этапам</span>
+              </div>
+            </button>
+          </div>
+        </div>
+        <button class="nav-tab" data-tab="metro" id="nav-metro" aria-controls="tab-metro" role="tab" aria-selected="false">
           <svg class="icon" aria-hidden="true"><use href="#i-train"/></svg>Схема метро
         </button>
         <button class="nav-tab" data-tab="chunks" id="nav-chunks" aria-controls="tab-chunks" role="tab" aria-selected="false">
@@ -61,7 +97,7 @@
           <svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>Подключение
         </button>
         <button class="nav-tab" data-tab="whitelist" id="nav-whitelist" aria-controls="tab-whitelist" role="tab" aria-selected="false">
-          <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Вайтлист
+          <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>Заявки
         </button>
       </nav>
     </div>
@@ -83,7 +119,12 @@
         </svg>
       </button>
 
-      <button class="icon-btn admin-trigger" id="open-admin-btn" aria-label="Админ-панель" aria-haspopup="dialog" title="Админ-панель">
+      <button class="profile-trigger-btn" id="open-profile-btn" aria-label="Профиль игрока" title="Профиль игрока">
+        <svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg>
+        <span id="header-profile-label">Профиль</span>
+      </button>
+
+      <button class="icon-btn admin-trigger" id="open-admin-btn" aria-label="Админ-панель" title="Админ-панель">
         <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
           <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
@@ -93,8 +134,360 @@
   </header>
 
   <main class="main-container" id="content" tabindex="-1">
+    <!-- TAB 0: HOME & NEWS FEED -->
+    <section class="tab-panel active" id="tab-home" role="tabpanel" aria-labelledby="nav-home">
+      <div class="home-page">
+        <!-- Hero Banner -->
+        <div class="home-hero">
+          <div class="home-hero-copy">
+            <div class="home-hero-badges">
+              <span class="home-live-chip" id="home-live-chip">
+                <span class="status-dot offline" id="home-status-dot"></span>
+                <span id="home-status-text">Офлайн</span>
+              </span>
+              <span class="home-ver-chip" id="home-version-badge">Fabric 1.20.1 · MTR 4</span>
+            </div>
+            <h1>Метрополитен <span translate="no">Metro Mine</span></h1>
+            <p class="home-hero-lead">
+              Живой метрополитен в Minecraft с действующими линиями, депо, реальной автоматикой и авторским подвижным составом.
+            </p>
+            <div class="home-hero-actions">
+              <button type="button" class="btn btn-primary" id="home-go-metro">
+                <svg class="icon" aria-hidden="true"><use href="#i-train"/></svg>Схема метро
+              </button>
+              <button type="button" class="btn btn-secondary" id="home-go-chunks">
+                <svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg>Карта мира 3D
+              </button>
+            </div>
+            <div class="home-ip-strip">
+              <span class="home-ip-label">IP сервера:</span>
+              <code id="home-ip-text" translate="no">26.88.179.150:25565</code>
+              <button type="button" class="home-ip-copy" id="home-copy-ip-btn" aria-live="polite">
+                <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg><span>Скопировать</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="home-hero-media">
+            <div class="train-banner train-slideshow home-slideshow" data-slideshow role="group" aria-label="Скриншоты сервера Metro Mine">
+              <img class="slide-img active" src="gallery/01-depot-vysotovo.webp" alt="ТЧ-3 «Высотово»" width="960" height="540" />
+              <div class="slide-gradient"></div>
+              <span class="slide-caption">ТЧ-3 «Высотово»</span>
+              <div class="slide-dots" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Server Stats Strip -->
+        <div class="home-stats-grid" aria-label="Показатели метрополитена">
+          <div class="home-stat-card">
+            <span class="home-stat-val" id="home-stat-lines">5</span>
+            <span class="home-stat-label">Линий в работе</span>
+          </div>
+          <div class="home-stat-card">
+            <span class="home-stat-val" id="home-stat-stations">27</span>
+            <span class="home-stat-label">Станций</span>
+          </div>
+          <div class="home-stat-card">
+            <span class="home-stat-val" id="home-stat-rails">797</span>
+            <span class="home-stat-label">Рельсовых путей</span>
+          </div>
+          <div class="home-stat-card">
+            <span class="home-stat-val" id="home-stat-chunks">—</span>
+            <span class="home-stat-label">Чанков мира</span>
+          </div>
+        </div>
+
+        <!-- Live Metro Lines Strip -->
+        <div class="home-lines-section">
+          <div class="home-lines-head">
+            <h2>Действующие линии</h2>
+          </div>
+          <div id="home-lines-strip" class="home-lines-strip" aria-label="Список линий метро"></div>
+        </div>
+
+        <!-- News Feed Section -->
+        <div class="home-news-section">
+          <div class="home-section-head">
+            <div>
+              <h2>Новости и обновления</h2>
+              <p class="home-section-sub">Новые линии, станции, поезда и события сервера</p>
+            </div>
+            <div class="news-controls-row">
+              <input type="search" id="home-news-search" class="news-search-input" placeholder="Поиск по новостям…" autocomplete="off" spellcheck="false" />
+              <div class="news-filters" role="group" aria-label="Фильтр новостей">
+                <button type="button" class="news-filter-btn active" data-news-filter="all">Все</button>
+                <button type="button" class="news-filter-btn" data-news-filter="opening">Открытия</button>
+                <button type="button" class="news-filter-btn" data-news-filter="update">Обновления</button>
+                <button type="button" class="news-filter-btn" data-news-filter="trains">Составы</button>
+                <button type="button" class="news-filter-btn" data-news-filter="event">События</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="home-news-featured" class="news-featured-slot"></div>
+          <div id="home-news-grid" class="news-grid" aria-live="polite"></div>
+          <div id="home-news-empty" class="news-empty hidden">В этой категории пока нет новостей.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 0B: METRO HISTORY TIMELINE -->
+    <section class="tab-panel" id="tab-history" role="tabpanel" aria-label="История развития метро">
+      <div class="history-page">
+        <div class="history-hero">
+          <div>
+            <span class="history-kicker">Хронология проекта</span>
+            <h1>История развития <span translate="no">Metro Mine</span></h1>
+            <p class="history-lead">Как росла сеть линий, открывались новые станции, депо и менялся подвижной состав — шаг за шагом от первых тоннелей до сегодняшнего дня.</p>
+          </div>
+          <div class="history-hero-actions">
+            <button type="button" class="btn btn-secondary btn-sm hidden" id="history-admin-edit-btn">
+              <svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>Редактировать этапы
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="history-back-home">
+              <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>На главную
+            </button>
+          </div>
+        </div>
+
+        <div class="history-toolbar">
+          <div class="news-filters" id="history-line-filters" role="group" aria-label="Фильтр по линиям">
+            <button type="button" class="news-filter-btn active" data-hist-filter="all">Все этапы</button>
+            <button type="button" class="news-filter-btn" data-hist-filter="1">Линия 1</button>
+            <button type="button" class="news-filter-btn" data-hist-filter="2">Линия 2</button>
+            <button type="button" class="news-filter-btn" data-hist-filter="3">Линия 3</button>
+            <button type="button" class="news-filter-btn" data-hist-filter="4">Линия 4</button>
+            <button type="button" class="news-filter-btn" data-hist-filter="Т1">Трамвай Т1</button>
+          </div>
+          <span class="history-count-badge" id="history-count-badge">0 этапов</span>
+        </div>
+
+        <div id="history-timeline" class="history-timeline" aria-live="polite"></div>
+        <div id="history-empty" class="news-empty hidden">Этапы развития для этой линии пока не добавлены.</div>
+      </div>
+    </section>
+
+    <!-- TAB: PLAYER PROFILE -->
+    <section class="tab-panel" id="tab-profile" role="tabpanel" aria-label="Профиль игрока">
+      <div class="profile-page">
+        <!-- Auth Gate (Login / Sign Up for regular players) -->
+        <div id="profile-auth-view" class="profile-auth-wrap">
+          <div class="profile-auth-card">
+            <div class="profile-auth-head">
+              <div class="profile-auth-icon"><svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg></div>
+              <div>
+                <h1>Профиль игрока</h1>
+                <p>Смотри свои часы на сервере, баланс в метро, дату первого входа и место последнего выхода на миникарте.</p>
+              </div>
+            </div>
+
+            <div class="profile-auth-tabs" role="tablist">
+              <button type="button" class="profile-auth-tab active" id="profile-mode-login" role="tab" aria-selected="true">Вход</button>
+              <button type="button" class="profile-auth-tab" id="profile-mode-signup" role="tab" aria-selected="false">Регистрация</button>
+            </div>
+
+            <form id="profile-auth-form" class="wl-form compact">
+              <div class="form-group">
+                <label for="profile-email">Email</label>
+                <input type="email" id="profile-email" required autocomplete="email" placeholder="player@example.com" />
+              </div>
+              <div class="form-group">
+                <label for="profile-password">Пароль</label>
+                <input type="password" id="profile-password" required minlength="6" autocomplete="current-password" placeholder="Минимум 6 символов" />
+              </div>
+              <button type="submit" class="btn btn-primary" id="profile-auth-submit">Войти в профиль</button>
+              <div class="form-feedback hidden" id="profile-auth-msg" role="status"></div>
+            </form>
+
+            <div class="profile-feature-note">
+              <strong>Защита никнейма:</strong> после входа ты привяжешь свой ник в Minecraft с помощью одноразового кода в чате сервера — никто не сможет взять чужой ник.
+            </div>
+          </div>
+        </div>
+
+        <!-- Logged-in Profile Workspace -->
+        <div id="profile-main-view" class="hidden">
+          <div class="profile-header-card">
+            <div class="profile-identity">
+              <div class="profile-avatar-wrap" id="profile-avatar-wrap" title="Нажми, чтобы загрузить аватарку" role="button" tabindex="0">
+                <img id="profile-avatar-img" src="" alt="" class="hidden" />
+                <span id="profile-avatar-fallback">MM</span>
+                <span class="profile-avatar-edit-badge" aria-hidden="true"><svg class="icon"><use href="#i-upload"/></svg></span>
+                <input type="file" id="profile-avatar-file" accept="image/png,image/jpeg,image/webp" hidden />
+              </div>
+              <div class="profile-id-meta">
+                <div class="profile-name-row">
+                  <h1 id="profile-mc-name">Ник не привязан</h1>
+                  <span class="profile-verified-badge hidden" id="profile-verified-badge">
+                    <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Подтверждён
+                  </span>
+                  <span class="profile-online-badge offline hidden" id="profile-online-badge">Офлайн</span>
+                </div>
+                <div class="profile-sub-row">
+                  <span id="profile-user-email"></span>
+                  <span id="profile-first-seen-inline" class="hidden"></span>
+                </div>
+                <p id="profile-bio-text" class="profile-bio-text">Добавь описание профиля, чтобы рассказать о себе…</p>
+              </div>
+            </div>
+            <div class="profile-header-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="profile-upload-avatar-btn">Аватар</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="profile-edit-bio-btn">О себе</button>
+              <button type="button" class="btn btn-sm btn-secondary hidden" id="profile-refresh-btn">Обновить</button>
+              <button type="button" class="btn btn-sm btn-ghost hidden" id="profile-unlink-btn">Отвязать ник</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="profile-logout-btn">Выйти</button>
+            </div>
+          </div>
+
+          <!-- Bio editor inline drawer -->
+          <form id="profile-bio-form" class="profile-bio-editor hidden">
+            <label for="profile-bio-input">Описание профиля (до 300 символов)</label>
+            <textarea id="profile-bio-input" rows="2" maxlength="300" placeholder="Например: Любимая линия — Оранжевая, строю вокзал у Сталинской…"></textarea>
+            <div class="admin-bar-actions">
+              <button type="submit" class="btn btn-sm btn-primary" id="profile-bio-save-btn">Сохранить описание</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="profile-bio-cancel-btn">Отмена</button>
+            </div>
+            <div class="form-feedback hidden" id="profile-bio-msg" role="status"></div>
+          </form>
+
+          <!-- Nickname Verification Card (shown when not yet linked) -->
+          <div id="profile-link-card" class="profile-link-card">
+            <div class="profile-link-head">
+              <h2>Привязка Minecraft-никнейма</h2>
+              <p>Чтобы увидеть статистику и защитить свой ник от чужих привязок, подтверди его прямо на сервере Metro Mine.</p>
+            </div>
+
+            <form id="profile-link-form" class="profile-link-form">
+              <input type="text" id="profile-link-nick" required maxlength="32" pattern="[A-Za-z0-9_]{3,32}" placeholder="Введи свой ник в Minecraft (например, L1tsy)" autocomplete="off" spellcheck="false" />
+              <button type="submit" class="btn btn-primary" id="profile-link-btn">Получить код</button>
+            </form>
+            <div class="form-feedback hidden" id="profile-link-err" role="alert"></div>
+
+            <div id="profile-code-box" class="profile-code-box hidden">
+              <div class="profile-code-steps">
+                <strong>Шаг 2: подтверди ник на сервере</strong>
+                <p>Зайди на сервер <code>Metro Mine</code> под ником <strong id="profile-code-nick"></strong> и отправь в игровой чат эту команду:</p>
+              </div>
+              <div class="profile-code-cmd-row">
+                <code id="profile-code-cmd">!link MM-000000</code>
+                <button type="button" class="btn btn-sm btn-primary" id="profile-code-copy">
+                  <svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Скопировать
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary" id="profile-code-check">Проверить сейчас</button>
+              </div>
+              <div class="profile-code-foot">
+                <span id="profile-code-timer">Код действует 15 минут · автопроверка чата сервера каждые 3 сек</span>
+                <button type="button" class="btn btn-sm btn-ghost" id="profile-code-cancel">Отменить</button>
+              </div>
+              <div class="form-feedback hidden" id="profile-code-status" role="status"></div>
+            </div>
+          </div>
+
+          <!-- Verified Player Stats Dashboard -->
+          <div id="profile-dashboard" class="hidden">
+            <div class="profile-stats-grid">
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">Время на сервере</span>
+                <strong class="profile-stat-val" id="prof-stat-hours">—</strong>
+                <span class="profile-stat-sub" id="prof-stat-sessions">Заходов: —</span>
+              </div>
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">Баланс в метро (MTR)</span>
+                <strong class="profile-stat-val" id="prof-stat-balance">—</strong>
+                <span class="profile-stat-sub">Баланс проездной карты</span>
+              </div>
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">Пройдено пешком</span>
+                <strong class="profile-stat-val" id="prof-stat-walk">—</strong>
+                <span class="profile-stat-sub">Ходьба и бег по миру</span>
+              </div>
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">На сервере с</span>
+                <strong class="profile-stat-val profile-stat-date" id="prof-stat-first">—</strong>
+                <span class="profile-stat-sub" id="prof-stat-last">Последний вход: —</span>
+              </div>
+            </div>
+
+            <div class="profile-map-grid">
+              <div class="profile-minimap-card">
+                <div class="profile-card-head">
+                  <h3><svg class="icon" aria-hidden="true"><use href="#i-map-pin"/></svg>Место последнего выхода</h3>
+                  <div class="profile-minimap-head-tools">
+                    <span class="profile-coords-pill" id="prof-coords-pill">X: — · Y: — · Z: —</span>
+                    <button type="button" class="btn btn-sm btn-secondary" id="prof-minimap-refresh" title="Обновить позицию и карту">Обновить</button>
+                  </div>
+                </div>
+                <div class="profile-minimap-wrap">
+                  <canvas id="profile-minimap-canvas" width="640" height="380"></canvas>
+                  <div class="profile-minimap-zoom">
+                    <button type="button" class="map-ctrl-btn" id="prof-map-zoom-in" title="Приблизить"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                    <button type="button" class="map-ctrl-btn" id="prof-map-zoom-out" title="Отдалить (обзор территории)"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="profile-side-cards">
+                <div class="profile-info-card">
+                  <h3>Ориентиры рядом</h3>
+                  <div id="prof-nearest-station" class="prof-nearest-box">Определяем ближайшую станцию…</div>
+                  <div class="prof-meta-list">
+                    <div><span>Измерение</span><strong id="prof-dim-text">Верхний мир</strong></div>
+                    <div><span>Координаты выхода</span><strong id="prof-coords-full">—</strong></div>
+                    <div><span>Обновлено агентом</span><strong id="prof-updated-at">—</strong></div>
+                  </div>
+                </div>
+
+                <div class="profile-info-card profile-links-card">
+                  <h3>Полезное на портале</h3>
+                  <p>Следи за развитием линий в хронологии и строй маршруты на схеме метро.</p>
+                  <div class="profile-quick-links">
+                    <button type="button" class="btn btn-sm btn-secondary" id="prof-go-history">
+                      <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>История развития метро
+                    </button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="prof-go-metro">
+                      <svg class="icon" aria-hidden="true"><use href="#i-train"/></svg>Схема метро
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- MTR Fare Earning Section -->
+            <div class="profile-earn-section">
+              <div class="profile-card-head">
+                <h3>Заработок на проезд в метро (MTR)</h3>
+              </div>
+              <div class="profile-earn-grid">
+                <div class="profile-earn-card">
+                  <div class="earn-card-top">
+                    <span class="earn-reward-pill">+50 ₽</span>
+                    <strong>Ежедневный проездной</strong>
+                  </div>
+                  <p>Забирай бесплатное пополнение транспортной карты раз в 24 часа — деньги придут на твой баланс MTR на сервере.</p>
+                  <button type="button" class="btn btn-sm btn-primary" id="earn-daily-btn">Забрать +50 ₽</button>
+                  <div class="form-feedback hidden" id="earn-daily-msg" role="status"></div>
+                </div>
+
+                <div class="profile-earn-card">
+                  <div class="earn-card-top">
+                    <span class="earn-reward-pill">+25 ₽</span>
+                    <strong>Мини-викторина по метро</strong>
+                  </div>
+                  <p id="earn-quiz-question">Загружаем вопрос о станциях и поездах Metro Mine…</p>
+                  <div id="earn-quiz-options" class="earn-quiz-options"></div>
+                  <div class="form-feedback hidden" id="earn-quiz-msg" role="status"></div>
+                </div>
+              </div>
+              <div id="earn-history-list" class="earn-history-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- TAB 1: METRO MAP (MOSCOW 2015 STYLE) -->
-    <section class="tab-panel active" id="tab-metro" role="tabpanel" aria-labelledby="nav-metro">
+    <section class="tab-panel" id="tab-metro" role="tabpanel" aria-labelledby="nav-metro">
       <div class="map-layout">
         <!-- Route planner and line filters -->
         <aside class="map-sidebar" id="metro-sidebar">
@@ -186,6 +579,7 @@
             <div class="mode-pills">
               <button class="era-btn active" id="world-mode-live" aria-pressed="true">Вид сверху</button>
               <button class="era-btn" id="world-mode-iso" aria-pressed="false">Изометрия 3D</button>
+              <button class="era-btn" id="world-mode-trains" aria-pressed="false">Поезда онлайн</button>
               <button class="era-btn" id="world-mode-chunks" aria-pressed="false">Чанки и рельсы</button>
             </div>
             <span class="stat-chip" id="chunks-stat-1">Чанков: <strong id="chunks-count">0</strong></span>
@@ -221,6 +615,48 @@
           <iframe id="bluemap-iframe" src="about:blank" title="Изометрическая 3D-карта мира (BlueMap)" allow="fullscreen" style="width:100%;height:100%;border:none;background:var(--map-bg);"></iframe>
         </div>
 
+        <!-- Live Real-Time Trains Map (Custom 1-car animated trains on all lines!) -->
+        <div class="chunks-viewport hidden" id="world-trains-viewport">
+          <div class="trains-filter-bar" role="group" aria-label="Фильтр линий">
+            <button type="button" class="era-btn active" data-train-line="all">Все линии</button>
+            <button type="button" class="era-btn" data-train-line="1">1</button>
+            <button type="button" class="era-btn" data-train-line="2">2</button>
+            <button type="button" class="era-btn" data-train-line="3">3</button>
+            <button type="button" class="era-btn" data-train-line="4">4</button>
+            <button type="button" class="era-btn" data-train-line="Т1">Т1</button>
+            <span class="trains-hint-pill">Нажми на любой составчик, чтобы открыть информацию</span>
+          </div>
+          <canvas id="live-trains-canvas"></canvas>
+          <div class="map-controls">
+            <button type="button" class="map-ctrl-btn" id="trains-zoom-in" title="Приблизить"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button type="button" class="map-ctrl-btn" id="trains-zoom-out" title="Отдалить"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+            <button type="button" class="map-ctrl-btn" id="trains-zoom-fit" title="Вписать сеть"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+          </div>
+          <div class="train-info-card hidden" id="train-info-card" role="dialog" aria-label="Информация о составе">
+            <div class="train-info-head">
+              <div class="train-info-title-wrap">
+                <span class="line-swatch" id="tic-line-badge">1</span>
+                <div>
+                  <strong id="tic-model">81-775.2 «Москва 2026»</strong>
+                  <span id="tic-line-name">Красная линия · № М-101</span>
+                </div>
+              </div>
+              <button type="button" class="popover-close" id="tic-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            </div>
+            <div class="train-info-rows">
+              <div><span>Статус</span><strong id="tic-status">В пути</strong></div>
+              <div><span>Следует до</span><strong id="tic-dest">—</strong></div>
+              <div><span>Следующая</span><strong id="tic-next">—</strong></div>
+              <div><span>Скорость</span><strong id="tic-speed">—</strong></div>
+              <div><span>Составность</span><strong id="tic-cars">—</strong></div>
+              <div><span>Загруженность</span><strong id="tic-depot">—</strong></div>
+            </div>
+            <div class="train-info-actions">
+              <button type="button" class="btn btn-sm btn-primary" id="tic-follow-btn">Следить за поездом</button>
+            </div>
+          </div>
+        </div>
+
         <!-- Offline Chunks + 688 Real MTR Rails Canvas -->
         <div class="chunks-viewport hidden" id="chunks-viewport">
           <canvas id="chunks-canvas"></canvas>
@@ -247,7 +683,7 @@
             <p>Для игры нужен Minecraft 1.20.1 с загрузчиком Fabric. На Google Диске лежат моды MTR 4.0.5 и Russian Metro Addon, а также ресурспаки поездов, трамваев и городского декора.</p>
             <div class="download-buttons">
               <a class="btn btn-primary" id="mods-download-link" href="https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Скачать сборку</a>
-              <a class="btn btn-secondary" id="rp-download-link" href="https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G" target="_blank" rel="noopener">Ресурспаки и инструкция</a>
+              <button type="button" class="btn btn-secondary" id="open-install-guide-btn">Инструкция по установке</button>
             </div>
             <p id="downloads-hint" role="status"></p>
           </li>
@@ -294,8 +730,14 @@
           <span class="slide-caption">ТЧ-3 «Высотово»</span>
           <div class="slide-dots" aria-hidden="true"></div>
         </div>
-        <h1>Заявка в вайтлист</h1>
-        <p>Введи ник точно как в Minecraft. После одобрения заявки администратор добавит тебя в список игроков.</p>
+        <div class="req-type-tabs" role="tablist" aria-label="Тип заявки">
+          <button type="button" class="req-type-tab active" data-req-type="whitelist" role="tab" aria-selected="true">Вайтлист</button>
+          <button type="button" class="req-type-tab" data-req-type="builder" role="tab" aria-selected="false">Строитель (Билдер)</button>
+          <button type="button" class="req-type-tab" data-req-type="media" role="tab" aria-selected="false">Медиа сервера</button>
+        </div>
+
+        <h1 id="wl-form-title">Заявка в вайтлист</h1>
+        <p id="wl-form-lead">Введи ник точно как в Minecraft. После одобрения заявки администратор добавит тебя в список игроков.</p>
 
         <form id="whitelist-form" class="wl-form">
           <div class="form-group">
@@ -305,13 +747,25 @@
           </div>
 
           <div class="form-group">
-            <label for="wl-contact">Telegram или Discord <span>Необязательно</span></label>
+            <label for="wl-contact">Telegram или Discord <span id="wl-contact-opt">Необязательно</span></label>
             <input type="text" id="wl-contact" name="contact" maxlength="100" placeholder="@username" autocomplete="off" autocapitalize="none" spellcheck="false" />
           </div>
 
+          <!-- Extra fields for Builder application -->
+          <div class="form-group hidden" id="wl-builder-extra">
+            <label for="wl-builder-spec">Направление и примеры работ</label>
+            <input type="text" id="wl-builder-spec" maxlength="200" placeholder="Станции метро / дома / дороги · ссылка на скриншоты или портфолио" autocomplete="off" />
+          </div>
+
+          <!-- Extra fields for Media application -->
+          <div class="form-group hidden" id="wl-media-extra">
+            <label for="wl-media-channel">Ссылка на канал (YouTube / TikTok / Twitch / Telegram)</label>
+            <input type="url" id="wl-media-channel" maxlength="200" placeholder="https://youtube.com/@channel или https://t.me/channel" autocomplete="off" spellcheck="false" />
+          </div>
+
           <div class="form-group">
-            <label for="wl-note">Комментарий <span>Необязательно</span></label>
-            <textarea id="wl-note" name="note" rows="3" maxlength="300" autocomplete="off" placeholder="Кто тебя позвал или что хочешь построить…"></textarea>
+            <label for="wl-note" id="wl-note-label">Комментарий <span>Необязательно</span></label>
+            <textarea id="wl-note" name="note" rows="3" maxlength="500" autocomplete="off" placeholder="Кто тебя позвал или что хочешь построить…"></textarea>
           </div>
 
           <button type="submit" class="btn btn-primary btn-lg" id="wl-submit-btn">Отправить заявку</button>
@@ -319,185 +773,730 @@
         </form>
       </div>
     </section>
+
+    <!-- TAB 5: DEDICATED FULL-SCREEN ADMIN PANEL -->
+    <section class="tab-panel" id="tab-admin" role="tabpanel" aria-labelledby="open-admin-btn">
+      <div class="admin-page">
+        <div class="admin-page-head">
+          <div>
+            <h1 id="admin-title">Админ-панель <span translate="no">Metro Mine</span></h1>
+            <p class="home-section-sub">Публикация новостей, управление фото-ротацией, заявками и настройками портала</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="admin-back-btn">
+            <svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Вернуться на сайт
+          </button>
+        </div>
+
+        <!-- Login View -->
+        <div id="admin-login-view" class="admin-login-card">
+          <h2>Вход в панель управления</h2>
+          <p class="hero-desc">Войди под аккаунтом <strong>администратора</strong> или <strong>строителя</strong> Metro Mine.</p>
+          <form id="admin-login-form" class="wl-form">
+            <div class="form-group">
+              <label for="admin-email">Электронная почта</label>
+              <input type="email" id="admin-email" name="email" autocomplete="username" spellcheck="false" autocapitalize="none" required placeholder="admin@example.com" />
+            </div>
+            <div class="form-group">
+              <label for="admin-password">Пароль</label>
+              <input type="password" id="admin-password" name="password" autocomplete="current-password" required placeholder="••••••••" />
+            </div>
+            <button type="submit" class="btn btn-primary">Войти</button>
+            <div class="form-feedback hidden" id="admin-login-error" role="alert"></div>
+          </form>
+        </div>
+
+        <!-- Dashboard View -->
+        <div id="admin-dashboard-view" class="hidden">
+          <div class="admin-bar">
+            <div class="admin-identity">
+              <span class="admin-role-pill">Админ</span>
+              <span id="admin-user-email" class="admin-email"></span>
+              <span id="admin-live-pill" class="admin-live-pill offline">Офлайн</span>
+            </div>
+            <div class="admin-bar-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="admin-refresh-btn">Обновить</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="admin-logout-btn">Выйти</button>
+            </div>
+          </div>
+
+          <!-- Admin Navigation Tabs -->
+          <div class="admin-tabs" role="tablist" aria-label="Разделы админ-панели">
+            <button type="button" class="admin-tab active" data-admin-tab="news" data-role="admin" role="tab" aria-selected="true">
+              <svg class="icon" aria-hidden="true"><use href="#i-news"/></svg>
+              <span>Новости</span>
+              <span class="admin-badge" id="admin-tab-news-count">0</span>
+            </button>
+            <button type="button" class="admin-tab" data-admin-tab="support" data-role="admin" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+              <span>Поддержка</span>
+              <span class="admin-badge" id="admin-tab-support-count">0</span>
+            </button>
+            <button type="button" class="admin-tab" data-admin-tab="builds" data-role="admin,builder" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-hammer"/></svg>
+              <span>План стройки</span>
+              <span class="admin-badge" id="admin-tab-builds-count">0</span>
+            </button>
+            <button type="button" class="admin-tab" data-admin-tab="gallery" data-role="admin" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg>
+              <span>Ротация фото</span>
+              <span class="admin-badge" id="admin-tab-gallery-count">0</span>
+            </button>
+            <button type="button" class="admin-tab" data-admin-tab="requests" data-role="admin" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
+              <span>Заявки</span>
+              <span class="admin-badge" id="admin-tab-wl-count">0</span>
+            </button>
+            <button type="button" class="admin-tab" data-admin-tab="history" data-role="admin" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
+              <span>История</span>
+            </button>
+            <button type="button" class="admin-tab" data-admin-tab="config" data-role="admin" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+              <span>Настройки</span>
+            </button>
+          </div>
+
+          <!-- PANEL 0: NEWS MANAGER (2-column workspace with Live Preview!) -->
+          <div class="admin-panel active" id="admin-panel-news" role="tabpanel">
+            <div class="admin-news-workspace">
+              <form id="admin-news-form" class="admin-subcard news-editor-form">
+                <div class="news-editor-head">
+                  <h3 class="admin-subcard-title" id="news-form-heading">Новая публикация</h3>
+                  <button type="button" class="btn btn-sm btn-ghost hidden" id="news-cancel-edit-btn">Отменить</button>
+                </div>
+                <input type="hidden" id="news-edit-id" value="" />
+
+                <div class="form-group">
+                  <label for="news-title">Заголовок новости</label>
+                  <input type="text" id="news-title" required maxlength="120" placeholder="Например: Открылась 4-я Оранжевая линия!" autocomplete="off" />
+                </div>
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="news-category">Категория</label>
+                    <select id="news-category">
+                      <option value="opening">Открытие</option>
+                      <option value="update">Обновление</option>
+                      <option value="trains">Составы</option>
+                      <option value="event">Событие</option>
+                      <option value="info">Новость</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="news-line">Линия (необяз.)</label>
+                    <select id="news-line">
+                      <option value="">Без привязки</option>
+                      <option value="1">1 · Красная линия</option>
+                      <option value="2">2 · Зелёная линия</option>
+                      <option value="3">3 · Синяя линия</option>
+                      <option value="4">4 · Оранжевая линия</option>
+                      <option value="Т1">Т1 · Трамвай №1</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="news-date">Дата</label>
+                    <input type="date" id="news-date" required />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="news-image">Обложка (URL или загрузить с ПК)</label>
+                  <div class="news-image-row">
+                    <input type="text" id="news-image" placeholder="gallery/01-depot-vysotovo.webp или https://…" autocomplete="off" spellcheck="false" />
+                    <input type="file" id="news-image-file" accept="image/png,image/jpeg,image/webp" hidden />
+                    <button type="button" class="btn btn-sm btn-secondary" id="news-image-upload-btn">
+                      <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Загрузить
+                    </button>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="news-excerpt">Короткий анонс (виден в карточке)</label>
+                  <input type="text" id="news-excerpt" required maxlength="220" placeholder="Кратко в 1–2 предложения, что нового на сервере…" autocomplete="off" />
+                </div>
+
+                <div class="form-group">
+                  <label for="news-body">Полный текст новости <span>(строки с «- » оформятся списком)</span></label>
+                  <textarea id="news-body" rows="6" placeholder="Подробности обновления, список станций, изменений в составах…"></textarea>
+                </div>
+
+                <div class="news-editor-footer">
+                  <label class="toggle-check">
+                    <input type="checkbox" id="news-pinned" />
+                    <span>Закрепить главной новостью сверху</span>
+                  </label>
+                  <div class="news-editor-btns">
+                    <button type="submit" class="btn btn-sm btn-primary" id="news-submit-btn">Опубликовать</button>
+                  </div>
+                </div>
+                <div class="form-feedback hidden" id="news-form-status" role="status"></div>
+              </form>
+
+              <div class="admin-news-right">
+                <div class="admin-subcard">
+                  <h3 class="admin-subcard-title">Живой предпросмотр карточки <span>как увидят игроки</span></h3>
+                  <div id="admin-news-preview" class="admin-news-preview-box"></div>
+                </div>
+
+                <div class="admin-subcard">
+                  <div class="news-editor-head">
+                    <h3 class="admin-subcard-title">Опубликованные новости</h3>
+                    <input type="search" id="admin-news-search" class="wl-search-input" placeholder="Фильтр…" autocomplete="off" spellcheck="false" />
+                  </div>
+                  <div id="admin-news-list" class="admin-news-list" aria-live="polite"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL: SUPPORT INBOX (ADMIN) -->
+          <div class="admin-panel hidden" id="admin-panel-support" role="tabpanel">
+            <div class="admin-support-grid">
+              <div class="admin-support-list-col">
+                <div class="wl-filters" role="group" aria-label="Фильтр обращений">
+                  <button type="button" class="wl-filter-btn active" data-sup-filter="open">Открытые</button>
+                  <button type="button" class="wl-filter-btn" data-sup-filter="closed">Закрытые</button>
+                  <button type="button" class="wl-filter-btn" data-sup-filter="all">Все</button>
+                </div>
+                <div id="admin-support-tickets" class="admin-support-tickets" aria-live="polite"></div>
+              </div>
+              <div class="admin-support-chat-col">
+                <div id="admin-support-empty" class="news-empty">Выбери обращение слева, чтобы ответить игроку.</div>
+                <div id="admin-support-thread" class="admin-support-thread hidden">
+                  <div class="admin-support-thread-head">
+                    <div>
+                      <strong id="admin-sup-nick"></strong>
+                      <span id="admin-sup-status-badge" class="badge-status"></span>
+                    </div>
+                    <div class="admin-bar-actions">
+                      <button type="button" class="btn btn-sm btn-secondary" id="admin-sup-toggle-status">Закрыть</button>
+                      <button type="button" class="icon-action-btn danger" id="admin-sup-delete" title="Удалить диалог"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
+                    </div>
+                  </div>
+                  <div id="admin-sup-messages" class="support-messages-box"></div>
+                  <form id="admin-sup-reply-form" class="support-input-row">
+                    <input type="text" id="admin-sup-reply-input" placeholder="Написать ответ игроку…" maxlength="2000" autocomplete="off" required />
+                    <button type="submit" class="btn btn-sm btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Ответить</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL: INTERACTIVE 2D CONSTRUCTION PLANNER (ADMIN & BUILDER) -->
+          <div class="admin-panel hidden" id="admin-panel-builds" role="tabpanel">
+            <div class="builds-toolbar">
+              <div class="builds-toolbar-left">
+                <div class="mode-pills" id="builds-layer-group" role="group" aria-label="Слой карты стройки">
+                  <button type="button" class="era-btn active" id="builds-layer-surface" aria-pressed="true">Поверхность (2D)</button>
+                  <button type="button" class="era-btn" id="builds-layer-underground" aria-pressed="false">Подземка (метро)</button>
+                </div>
+                <div class="mode-pills" id="builds-mode-group">
+                  <button type="button" class="era-btn active" id="builds-mode-pan" aria-pressed="true">Просмотр / Выбор</button>
+                  <button type="button" class="era-btn hidden" id="builds-mode-draw" aria-pressed="false">+ Нарисовать объект</button>
+                </div>
+                <span class="stat-chip">Координаты: <strong id="builds-cursor">X: 0, Z: 0</strong></span>
+              </div>
+              <div class="wl-filters" role="group" aria-label="Фильтр построек">
+                <button type="button" class="wl-filter-btn active" data-build-filter="all">Все</button>
+                <button type="button" class="wl-filter-btn" data-build-filter="planned">Свободные</button>
+                <button type="button" class="wl-filter-btn" data-build-filter="in_progress">В работе</button>
+                <button type="button" class="wl-filter-btn" data-build-filter="review">На проверке</button>
+                <button type="button" class="wl-filter-btn" data-build-filter="done">Готово</button>
+              </div>
+            </div>
+
+            <div class="builds-workspace">
+              <div class="builds-map-wrap" id="builds-viewport">
+                <canvas id="builds-canvas"></canvas>
+                <div class="map-controls">
+                  <button type="button" class="map-ctrl-btn" id="builds-zoom-in" title="Приблизить"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                  <button type="button" class="map-ctrl-btn" id="builds-zoom-out" title="Отдалить"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                  <button type="button" class="map-ctrl-btn" id="builds-zoom-reset" title="Сбросить вид"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+                </div>
+              </div>
+
+              <div class="builds-sidebar">
+                <!-- Selected Plan Detail & Builder/Admin Actions -->
+                <div id="build-detail-card" class="admin-subcard hidden">
+                  <div class="news-editor-head">
+                    <h3 class="admin-subcard-title" id="bd-title">Объект</h3>
+                    <button type="button" class="popover-close" id="bd-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                  </div>
+                  <div class="news-meta-row" id="bd-meta"></div>
+                  <div class="bd-layer-switch hidden" id="bd-layer-switch">
+                    <button type="button" class="btn btn-sm btn-secondary" id="bd-view-surface-btn">Показать сверху (2D)</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="bd-view-underground-btn">Показать под землёй</button>
+                  </div>
+                  <p id="bd-coords" class="bd-coords"></p>
+                  <p id="bd-desc" class="bd-desc"></p>
+                  <p id="bd-assignee" class="bd-assignee"></p>
+
+                  <div id="bd-proof-preview" class="bd-proof-wrap hidden">
+                    <img id="bd-proof-img" src="" alt="Скриншот выполненной работы" />
+                    <p id="bd-proof-note-text" class="bd-proof-note"></p>
+                  </div>
+
+                  <!-- Builder Proof Upload (when in_progress) -->
+                  <div id="bd-builder-submit-box" class="bd-submit-box hidden">
+                    <label for="bd-proof-note-input">Комментарий к выполненной постройке</label>
+                    <input type="text" id="bd-proof-note-input" placeholder="Например: Фасад и интерьер готовы, освещение расставил" maxlength="200" />
+                    <input type="file" id="bd-proof-file" accept="image/png,image/jpeg,image/webp" hidden />
+                    <div class="admin-bar-actions">
+                      <button type="button" class="btn btn-sm btn-secondary" id="bd-upload-proof-btn"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Прикрепить скриншот и сдать</button>
+                      <button type="button" class="btn btn-sm btn-ghost" id="bd-release-btn">Отказаться</button>
+                    </div>
+                  </div>
+
+                  <div class="admin-bar-actions" id="bd-actions"></div>
+                  <div class="form-feedback hidden" id="bd-status-msg" role="status"></div>
+                </div>
+
+                <!-- Admin Create Plan Form -->
+                <form id="build-create-form" class="admin-subcard news-editor-form hidden">
+                  <h3 class="admin-subcard-title">Добавить объект на план <span>выдели прямоугольник на карте</span></h3>
+
+                  <div class="bp-scope-switch" role="group" aria-label="Характер постройки">
+                    <button type="button" class="bp-scope-btn active" id="bp-scope-surface" data-scope="surface">Наземный объект (2D)</button>
+                    <button type="button" class="bp-scope-btn" id="bp-scope-metro" data-scope="metro">Метро / Подземный</button>
+                  </div>
+
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label for="bp-title">Название постройки</label>
+                      <input type="text" id="bp-title" required maxlength="120" placeholder="ЖК «Речной», корпус 2" autocomplete="off" />
+                    </div>
+                    <div class="form-group">
+                      <label for="bp-kind">Тип объекта</label>
+                      <select id="bp-kind">
+                        <option value="house">Жилой дом</option>
+                        <option value="station">Станция метро</option>
+                        <option value="depot">Депо / ССВ</option>
+                        <option value="road">Дорога / Мост</option>
+                        <option value="infra">Инфраструктура</option>
+                        <option value="zone">Район / Зона</option>
+                        <option value="other">Другое</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="form-group hidden" id="bp-custom-kind-wrap">
+                    <label for="bp-custom-kind">Уточнение (что именно под «Другое»?)</label>
+                    <input type="text" id="bp-custom-kind" maxlength="100" placeholder="Например: Парк, памятник, ТЦ, вентиляционный киоск…" autocomplete="off" />
+                  </div>
+
+                  <!-- Surface entrance coords (only for Underground/Metro plans!) -->
+                  <div class="bp-underground-box hidden" id="bp-underground-box">
+                    <div class="bp-ug-head">
+                      <strong>1. Место сверху (вестибюль / вход)</strong>
+                      <button type="button" class="btn btn-sm btn-secondary" id="bp-draw-surface-btn">Выделить сверху</button>
+                    </div>
+                    <div class="form-row-4">
+                      <div class="form-group"><label for="bp-sx1">X1</label><input type="number" id="bp-sx1" placeholder="авто" /></div>
+                      <div class="form-group"><label for="bp-sz1">Z1</label><input type="number" id="bp-sz1" placeholder="авто" /></div>
+                      <div class="form-group"><label for="bp-sx2">X2</label><input type="number" id="bp-sx2" placeholder="авто" /></div>
+                      <div class="form-group"><label for="bp-sz2">Z2</label><input type="number" id="bp-sz2" placeholder="авто" /></div>
+                    </div>
+                    <div class="bp-ug-head" style="margin-top:8px">
+                      <strong>2. Подземный контур (тоннель / станция)</strong>
+                      <div class="bp-depth-inline">
+                        <label for="bp-depth-y">Высота Y:</label>
+                        <input type="number" id="bp-depth-y" value="42" min="-64" max="120" />
+                        <button type="button" class="btn btn-sm btn-primary" id="bp-draw-ug-btn">Выделить под землёй</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-row-4">
+                    <div class="form-group"><label for="bp-x1">X1</label><input type="number" id="bp-x1" required value="-600" /></div>
+                    <div class="form-group"><label for="bp-z1">Z1</label><input type="number" id="bp-z1" required value="-580" /></div>
+                    <div class="form-group"><label for="bp-x2">X2</label><input type="number" id="bp-x2" required value="-560" /></div>
+                    <div class="form-group"><label for="bp-z2">Z2</label><input type="number" id="bp-z2" required value="-550" /></div>
+                  </div>
+                  <div class="form-group">
+                    <label for="bp-desc">ТЗ для строителя</label>
+                    <textarea id="bp-desc" rows="2" placeholder="Этажность, стиль, материалы, ориентиры…"></textarea>
+                  </div>
+                  <div class="admin-bar-actions">
+                    <button type="submit" class="btn btn-sm btn-primary" id="bp-submit-btn">Разместить на карте</button>
+                  </div>
+                  <div class="form-feedback hidden" id="bp-form-status" role="status"></div>
+                </form>
+
+                <!-- List of all build tasks -->
+                <div class="admin-subcard">
+                  <h3 class="admin-subcard-title">Список объектов</h3>
+                  <div id="builds-list" class="builds-list" aria-live="polite"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL 1: GALLERY ROTATION MANAGER -->
+          <div class="admin-panel hidden" id="admin-panel-gallery" role="tabpanel">
+            <div class="gallery-upload-card">
+              <div class="gallery-dropzone" id="gallery-dropzone" tabindex="0" role="button" aria-label="Загрузить скриншоты в ротацию">
+                <input type="file" id="gallery-file-input" accept="image/png,image/jpeg,image/webp" multiple hidden />
+                <div class="dropzone-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div>
+                <div class="dropzone-text">
+                  <strong>Перетащи скриншоты сюда или нажми, чтобы выбрать</strong>
+                  <span>PNG, JPG или WebP · авто-сжатие в лёгкий WebP (до 1280px) и загрузка в облако</span>
+                </div>
+                <span class="btn btn-sm btn-primary dropzone-btn">Выбрать файлы</span>
+              </div>
+
+              <div class="gallery-url-row">
+                <input type="url" id="gallery-add-url" placeholder="Или вставь прямую ссылку на картинку (https://…)" autocomplete="off" spellcheck="false" />
+                <input type="text" id="gallery-add-caption" placeholder="Подпись (необяз.)" maxlength="64" autocomplete="off" />
+                <button type="button" class="btn btn-sm btn-secondary" id="gallery-add-url-btn">Добавить URL</button>
+              </div>
+              <div class="form-feedback hidden" id="gallery-upload-status" role="status"></div>
+            </div>
+
+            <div class="gallery-toolbar">
+              <div class="gallery-toolbar-left">
+                <label class="gallery-interval-label" for="gallery-interval-select">
+                  Смена слайда:
+                  <select id="gallery-interval-select">
+                    <option value="4000">4 сек</option>
+                    <option value="5500" selected>5,5 сек</option>
+                    <option value="8000">8 сек</option>
+                    <option value="12000">12 сек</option>
+                    <option value="0">Вручную</option>
+                  </select>
+                </label>
+                <span class="gallery-dirty-hint hidden" id="gallery-dirty-hint">Есть несохранённые изменения</span>
+              </div>
+              <div class="gallery-toolbar-right">
+                <button type="button" class="btn btn-sm btn-ghost" id="gallery-reset-btn">Сбросить к базовым</button>
+                <button type="button" class="btn btn-sm btn-primary" id="gallery-save-btn">Сохранить ротацию</button>
+              </div>
+            </div>
+
+            <div id="admin-gallery-list" class="admin-gallery-list" aria-live="polite"></div>
+          </div>
+
+          <!-- PANEL 2: WHITELIST REQUESTS -->
+          <div class="admin-panel hidden" id="admin-panel-requests" role="tabpanel">
+            <div class="wl-admin-controls">
+              <div class="wl-filters" role="group" aria-label="Фильтр заявок">
+                <button type="button" class="wl-filter-btn active" data-wl-filter="all">Все</button>
+                <button type="button" class="wl-filter-btn" data-wl-filter="pending">На проверке</button>
+                <button type="button" class="wl-filter-btn" data-wl-filter="approved">Одобренные</button>
+                <button type="button" class="wl-filter-btn" data-wl-filter="rejected">Отклонённые</button>
+              </div>
+              <input type="search" id="admin-wl-search" class="wl-search-input" placeholder="Поиск по нику…" autocomplete="off" spellcheck="false" />
+            </div>
+            <div id="admin-requests-list" aria-live="polite" class="admin-requests"></div>
+          </div>
+
+          <!-- PANEL: METRO HISTORY CMS -->
+          <div class="admin-panel hidden" id="admin-panel-history" role="tabpanel">
+            <div class="admin-news-workspace">
+              <form id="admin-history-form" class="admin-subcard news-editor-form">
+                <div class="news-editor-head">
+                  <h3 class="admin-subcard-title" id="hist-form-heading">Новый этап истории</h3>
+                  <button type="button" class="btn btn-sm btn-ghost hidden" id="hist-cancel-edit-btn">Отменить</button>
+                </div>
+                <input type="hidden" id="hist-edit-id" value="" />
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="hist-date">Дата события</label>
+                    <input type="date" id="hist-date" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="hist-era">Период / Эпоха</label>
+                    <input type="text" id="hist-era" maxlength="40" placeholder="Декабрь 2026 / Этап I" autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <label for="hist-line">Линия (необяз.)</label>
+                    <select id="hist-line">
+                      <option value="">Общее событие</option>
+                      <option value="1">1 · Красная линия</option>
+                      <option value="2">2 · Зелёная линия</option>
+                      <option value="3">3 · Синяя линия</option>
+                      <option value="4">4 · Оранжевая линия</option>
+                      <option value="Т1">Т1 · Трамвай №1</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="hist-title">Заголовок этапа</label>
+                  <input type="text" id="hist-title" required maxlength="120" placeholder="Например: Открытие 4-й Оранжевой линии" autocomplete="off" />
+                </div>
+
+                <div class="form-group">
+                  <label for="hist-stations">Открытые станции / объекты <span>(через запятую, необяз.)</span></label>
+                  <input type="text" id="hist-stations" maxlength="200" placeholder="Сталинская, Гвардейская, Речная, ТЧ-5" autocomplete="off" />
+                </div>
+
+                <div class="form-group">
+                  <label for="hist-image">Фото этапа (URL или загрузить с ПК)</label>
+                  <div class="news-image-row">
+                    <input type="text" id="hist-image" placeholder="gallery/04-station-hall.webp или https://…" autocomplete="off" spellcheck="false" />
+                    <input type="file" id="hist-image-file" accept="image/png,image/jpeg,image/webp" hidden />
+                    <button type="button" class="btn btn-sm btn-secondary" id="hist-image-upload-btn">
+                      <svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Загрузить
+                    </button>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="hist-body">Описание этапа</label>
+                  <textarea id="hist-body" rows="5" placeholder="Как строили участок, какие составы вышли на линию, интересные детали…"></textarea>
+                </div>
+
+                <div class="admin-bar-actions">
+                  <button type="submit" class="btn btn-sm btn-primary" id="hist-submit-btn">Добавить этап</button>
+                </div>
+                <div class="form-feedback hidden" id="hist-form-status" role="status"></div>
+              </form>
+
+              <div class="admin-news-right">
+                <div class="admin-subcard">
+                  <h3 class="admin-subcard-title">Этапы хронологии <span>сортируются по дате</span></h3>
+                  <div id="admin-history-list" class="admin-news-list" aria-live="polite"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PANEL 3: PORTAL CONFIG -->
+          <div class="admin-panel hidden" id="admin-panel-config" role="tabpanel">
+            <form id="admin-config-form" class="wl-form compact">
+              <div class="admin-subcard">
+                <h3 class="admin-subcard-title">Подключение и сборка</h3>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfg-ip">IP сервера</label>
+                    <input type="text" id="cfg-ip" name="radmin_ip" autocomplete="off" spellcheck="false" placeholder="26.88.179.150:25565" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-mc-ver">Версия Minecraft</label>
+                    <input type="text" id="cfg-mc-ver" name="mc_version" autocomplete="off" spellcheck="false" placeholder="1.20.1 (Fabric)" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfg-radmin">Название сети Radmin</label>
+                    <input type="text" id="cfg-radmin" name="radmin_network" autocomplete="off" spellcheck="false" placeholder="MetroMine MTR" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-radmin-pass">Пароль сети Radmin</label>
+                    <input type="text" id="cfg-radmin-pass" name="radmin_password" autocomplete="off" spellcheck="false" placeholder="123123" />
+                  </div>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfg-mods-url">Ссылка на сборку (моды)</label>
+                    <input type="url" id="cfg-mods-url" name="mods_url" autocomplete="off" spellcheck="false" placeholder="https://…" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-rp-url">Ссылка на ресурспаки</label>
+                    <input type="url" id="cfg-rp-url" name="resourcepacks_url" autocomplete="off" spellcheck="false" placeholder="https://…" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="admin-subcard">
+                <h3 class="admin-subcard-title">Живые карты <span>обычно обновляются ботом автоматически</span></h3>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cfg-sq-url">Squaremap (2D)</label>
+                    <input type="url" id="cfg-sq-url" name="squaremap_url" autocomplete="off" spellcheck="false" placeholder="https://….trycloudflare.com" />
+                  </div>
+                  <div class="form-group">
+                    <label for="cfg-bm-url">BlueMap (3D)</label>
+                    <input type="url" id="cfg-bm-url" name="bluemap_url" autocomplete="off" spellcheck="false" placeholder="https://….trycloudflare.com" />
+                  </div>
+                </div>
+                <div class="form-group" style="margin-top:10px">
+                  <label for="cfg-mtr-url">MTR 4 Live Map (Поезда онлайн, порт 8888)</label>
+                  <input type="url" id="cfg-mtr-url" name="mtr_map_url" autocomplete="off" spellcheck="false" placeholder="https://….trycloudflare.com" />
+                </div>
+              </div>
+
+              <div class="admin-form-footer">
+                <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки</button>
+                <span class="inline-status" id="cfg-save-status" role="status"></span>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <!-- ADMIN MODAL (SUPABASE AUTH) -->
-  <div class="modal-backdrop hidden" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-title">
-    <div class="modal-box">
+  <!-- Install Guide Modal -->
+  <div class="modal-backdrop hidden" id="install-guide-modal" role="dialog" aria-modal="true" aria-labelledby="install-guide-title">
+    <div class="modal-box install-guide-card">
       <div class="modal-header">
-        <h2 id="admin-title">Управление сервером</h2>
-        <button class="popover-close" id="admin-close-btn" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <div>
+          <h2 id="install-guide-title" style="font-size:20px;margin:0">Инструкция по установке сборки</h2>
+          <span style="font-size:12.5px;color:var(--text-muted)">Minecraft 1.20.1 · Fabric · MTR 4.0.5</span>
+        </div>
+        <button type="button" class="popover-close" id="install-guide-close" aria-label="Закрыть инструкцию">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
       </div>
 
-      <!-- Login View -->
-      <div id="admin-login-view">
-        <p class="hero-desc">Войди в аккаунт администратора Supabase, чтобы проверять заявки и менять настройки портала.</p>
-        <form id="admin-login-form" class="wl-form">
-          <div class="form-group">
-            <label for="admin-email">Электронная почта</label>
-            <input type="email" id="admin-email" name="email" autocomplete="username" spellcheck="false" autocapitalize="none" required placeholder="admin@example.com" />
+      <ol class="install-guide-steps">
+        <li>
+          <strong>Подготовь Minecraft 1.20.1 (Fabric)</strong>
+          <p>Установи загрузчик <b>Fabric 1.20.1</b> в любом лаунчере (Prism, Modrinth, TLauncher или официальный). В настройках лаунчера выдели игре минимум <b>4–6 ГБ ОЗУ</b>.</p>
+        </li>
+        <li>
+          <strong>Скачай папки «Моды» и «Ресурспаки»</strong>
+          <p>Нажми кнопку <b>«Скачать сборку»</b> — на Google Диске лежат две актуальные папки: <code>Моды</code> и <code>Ресурспаки</code> со всеми последними обновлениями поездов, дисплеев и звука.</p>
+        </li>
+        <li>
+          <strong>Скопируй файлы в папку игры</strong>
+          <p>Открой папку <code>.minecraft</code> (на Windows: <code>Win + R</code> → <code>%appdata%\.minecraft</code>):</p>
+          <ul>
+            <li>Всё из папки <code>Моды</code> перенеси в <code>.minecraft\mods\</code> (старые моды лучше предварительно убрать).</li>
+            <li>Всё из папки <code>Ресурспаки</code> перенеси в <code>.minecraft\resourcepacks\</code>.</li>
+          </ul>
+        </li>
+        <li>
+          <strong>Включи ресурспаки в правильном порядке</strong>
+          <p>Зайди в игру → <b>Настройки → Наборы ресурсов</b> и перетащи все 9 паков в правый столбец. Главный пак <code>MetroMine-Server-Pack.zip</code> обязательно поставь <b>самым верхним</b>!</p>
+          <details class="rp-order-details">
+            <summary>Показать точный порядок ресурспаков (сверху вниз)</summary>
+            <ol class="rp-order-list">
+              <li><code>MetroMine-Server-Pack.zip</code> <span>— самый верхний (главный пак сервера)</span></li>
+              <li><code>ITP v2.3 Electric transport.zip</code> <span>— трамваи и электротранспорт</span></li>
+              <li><code>Curved_Platform_Pack.zip</code> <span>— изогнутые платформы</span></li>
+              <li><code>Tramway infrastructure pack.zip</code> <span>— трамвайная инфраструктура</span></li>
+              <li><code>Trams_on_Roads_v1.zip</code> <span>— трамвайные пути на дорогах</span></li>
+              <li><code>DEWON-Shinkansen-Infra-1.7.zip</code> <span>— инфраструктура и контактная сеть</span></li>
+              <li><code>MP_MTR4_1.0.0.zip</code> <span>— база составов MTR 4</span></li>
+              <li><code>MP Base v1.1.zip</code> <span>— базовые модели поездов</span></li>
+              <li><code>HarrysLib-1.1.zip</code> <span>— самый нижний (над Fabric / Стандартный)</span></li>
+            </ol>
+          </details>
+        </li>
+        <li>
+          <strong>Подключись к Radmin VPN и зайди на сервер</strong>
+          <p>Войди в сеть Radmin VPN <code>MetroMine MTR</code> (пароль <code>123123</code>), подай заявку во вкладке <b>«Заявки»</b> на сайте и заходи по IP <code>26.88.179.150:25565</code>.</p>
+        </li>
+      </ol>
+
+      <div class="install-guide-footer">
+        <a class="btn btn-sm btn-primary" id="guide-download-link" href="https://drive.google.com/drive/folders/1ahrshhA-Wl6IS-vrV8gSVprgVbEJnM_G" target="_blank" rel="noopener">
+          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Открыть Google Диск
+        </a>
+        <button type="button" class="btn btn-sm btn-secondary" id="guide-open-support-btn">
+          <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>Не получается — написать в поддержку
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- News Reader Modal (solid surface card!) -->
+  <div class="modal-backdrop hidden" id="news-reader-modal" role="dialog" aria-modal="true" aria-labelledby="news-reader-title">
+    <div class="modal-box news-reader-card">
+      <div class="modal-header">
+        <div class="news-reader-meta" id="news-reader-meta"></div>
+        <div class="news-reader-header-actions">
+          <button type="button" class="btn btn-sm btn-ghost" id="news-reader-share" title="Скопировать ссылку на новость">
+            <svg class="icon" aria-hidden="true"><use href="#i-share"/></svg><span>Ссылка</span>
+          </button>
+          <button class="popover-close" id="news-reader-close" aria-label="Закрыть новость">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="news-reader-cover-wrap hidden" id="news-reader-cover-wrap">
+        <img id="news-reader-cover" src="" alt="" />
+      </div>
+      <h2 id="news-reader-title" class="news-reader-title"></h2>
+      <div id="news-reader-body" class="news-reader-body"></div>
+
+      <!-- News Comments Section -->
+      <div class="news-comments-section" id="news-comments-section">
+        <div class="news-comments-head">
+          <h3>Комментарии <span id="news-comments-count">0</span></h3>
+        </div>
+        <div id="news-comments-list" class="news-comments-list" aria-live="polite"></div>
+
+        <form id="news-comment-form" class="news-comment-form hidden">
+          <textarea id="news-comment-input" rows="2" maxlength="500" required placeholder="Написать комментарий…"></textarea>
+          <div class="news-comment-form-foot">
+            <span id="news-comment-as" class="news-comment-as"></span>
+            <button type="submit" class="btn btn-sm btn-primary" id="news-comment-submit">Отправить</button>
           </div>
-          <div class="form-group">
-            <label for="admin-password">Пароль</label>
-            <input type="password" id="admin-password" name="password" autocomplete="current-password" required placeholder="••••••••" />
-          </div>
-          <button type="submit" class="btn btn-primary">Войти</button>
-          <div class="form-feedback hidden" id="admin-login-error" role="alert"></div>
+          <div class="form-feedback hidden" id="news-comment-err" role="alert"></div>
         </form>
-      </div>
 
-      <!-- Dashboard View -->
-      <div id="admin-dashboard-view" class="hidden">
-        <div class="admin-bar">
-          <div class="admin-identity">
-            <span class="admin-role-pill">Админ</span>
-            <span id="admin-user-email" class="admin-email"></span>
-            <span id="admin-live-pill" class="admin-live-pill offline">Офлайн</span>
-          </div>
-          <div class="admin-bar-actions">
-            <button type="button" class="btn btn-sm btn-secondary" id="admin-refresh-btn">Обновить</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="admin-logout-btn">Выйти</button>
-          </div>
-        </div>
-
-        <!-- Admin Navigation Tabs -->
-        <div class="admin-tabs" role="tablist" aria-label="Разделы админ-панели">
-          <button type="button" class="admin-tab active" data-admin-tab="gallery" role="tab" aria-selected="true">
-            <svg class="icon" aria-hidden="true"><use href="#i-photo"/></svg>
-            <span>Ротация фото</span>
-            <span class="admin-badge" id="admin-tab-gallery-count">0</span>
-          </button>
-          <button type="button" class="admin-tab" data-admin-tab="requests" role="tab" aria-selected="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-user"/></svg>
-            <span>Заявки</span>
-            <span class="admin-badge" id="admin-tab-wl-count">0</span>
-          </button>
-          <button type="button" class="admin-tab" data-admin-tab="config" role="tab" aria-selected="false">
-            <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
-            <span>Настройки</span>
-          </button>
-        </div>
-
-        <!-- PANEL 1: GALLERY ROTATION MANAGER -->
-        <div class="admin-panel active" id="admin-panel-gallery" role="tabpanel">
-          <div class="gallery-upload-card">
-            <div class="gallery-dropzone" id="gallery-dropzone" tabindex="0" role="button" aria-label="Загрузить скриншоты в ротацию">
-              <input type="file" id="gallery-file-input" accept="image/png,image/jpeg,image/webp" multiple hidden />
-              <div class="dropzone-icon"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg></div>
-              <div class="dropzone-text">
-                <strong>Перетащи скриншоты сюда или нажми, чтобы выбрать</strong>
-                <span>PNG, JPG или WebP · авто-сжатие в лёгкий WebP (до 1280px) и загрузка в облако</span>
-              </div>
-              <span class="btn btn-sm btn-primary dropzone-btn">Выбрать файлы</span>
-            </div>
-
-            <div class="gallery-url-row">
-              <input type="url" id="gallery-add-url" placeholder="Или вставь прямую ссылку на картинку (https://…)" autocomplete="off" spellcheck="false" />
-              <input type="text" id="gallery-add-caption" placeholder="Подпись (необяз.)" maxlength="64" autocomplete="off" />
-              <button type="button" class="btn btn-sm btn-secondary" id="gallery-add-url-btn">Добавить URL</button>
-            </div>
-            <div class="form-feedback hidden" id="gallery-upload-status" role="status"></div>
-          </div>
-
-          <div class="gallery-toolbar">
-            <div class="gallery-toolbar-left">
-              <label class="gallery-interval-label" for="gallery-interval-select">
-                Смена слайда:
-                <select id="gallery-interval-select">
-                  <option value="4000">4 сек</option>
-                  <option value="5500" selected>5,5 сек</option>
-                  <option value="8000">8 сек</option>
-                  <option value="12000">12 сек</option>
-                  <option value="0">Вручную</option>
-                </select>
-              </label>
-              <span class="gallery-dirty-hint hidden" id="gallery-dirty-hint">Есть несохранённые изменения</span>
-            </div>
-            <div class="gallery-toolbar-right">
-              <button type="button" class="btn btn-sm btn-ghost" id="gallery-reset-btn">Сбросить к базовым</button>
-              <button type="button" class="btn btn-sm btn-primary" id="gallery-save-btn">Сохранить ротацию</button>
-            </div>
-          </div>
-
-          <div id="admin-gallery-list" class="admin-gallery-list" aria-live="polite"></div>
-        </div>
-
-        <!-- PANEL 2: WHITELIST REQUESTS -->
-        <div class="admin-panel hidden" id="admin-panel-requests" role="tabpanel">
-          <div class="wl-admin-controls">
-            <div class="wl-filters" role="group" aria-label="Фильтр заявок">
-              <button type="button" class="wl-filter-btn active" data-wl-filter="all">Все</button>
-              <button type="button" class="wl-filter-btn" data-wl-filter="pending">На проверке</button>
-              <button type="button" class="wl-filter-btn" data-wl-filter="approved">Одобренные</button>
-              <button type="button" class="wl-filter-btn" data-wl-filter="rejected">Отклонённые</button>
-            </div>
-            <input type="search" id="admin-wl-search" class="wl-search-input" placeholder="Поиск по нику…" autocomplete="off" spellcheck="false" />
-          </div>
-          <div id="admin-requests-list" aria-live="polite" class="admin-requests"></div>
-        </div>
-
-        <!-- PANEL 3: PORTAL CONFIG -->
-        <div class="admin-panel hidden" id="admin-panel-config" role="tabpanel">
-          <form id="admin-config-form" class="wl-form compact">
-            <div class="admin-subcard">
-              <h3 class="admin-subcard-title">Подключение и сборка</h3>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="cfg-ip">IP сервера</label>
-                  <input type="text" id="cfg-ip" name="radmin_ip" autocomplete="off" spellcheck="false" placeholder="26.88.179.150:25565" />
-                </div>
-                <div class="form-group">
-                  <label for="cfg-mc-ver">Версия Minecraft</label>
-                  <input type="text" id="cfg-mc-ver" name="mc_version" autocomplete="off" spellcheck="false" placeholder="1.20.1 (Fabric)" />
-                </div>
-              </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="cfg-radmin">Название сети Radmin</label>
-                  <input type="text" id="cfg-radmin" name="radmin_network" autocomplete="off" spellcheck="false" placeholder="MetroMine MTR" />
-                </div>
-                <div class="form-group">
-                  <label for="cfg-radmin-pass">Пароль сети Radmin</label>
-                  <input type="text" id="cfg-radmin-pass" name="radmin_password" autocomplete="off" spellcheck="false" placeholder="123123" />
-                </div>
-              </div>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="cfg-mods-url">Ссылка на сборку (моды)</label>
-                  <input type="url" id="cfg-mods-url" name="mods_url" autocomplete="off" spellcheck="false" placeholder="https://…" />
-                </div>
-                <div class="form-group">
-                  <label for="cfg-rp-url">Ссылка на ресурспаки</label>
-                  <input type="url" id="cfg-rp-url" name="resourcepacks_url" autocomplete="off" spellcheck="false" placeholder="https://…" />
-                </div>
-              </div>
-            </div>
-
-            <div class="admin-subcard">
-              <h3 class="admin-subcard-title">Живые карты <span>обычно обновляются ботом автоматически</span></h3>
-              <div class="form-row-2">
-                <div class="form-group">
-                  <label for="cfg-sq-url">Squaremap (2D)</label>
-                  <input type="url" id="cfg-sq-url" name="squaremap_url" autocomplete="off" spellcheck="false" placeholder="https://….trycloudflare.com" />
-                </div>
-                <div class="form-group">
-                  <label for="cfg-bm-url">BlueMap (3D)</label>
-                  <input type="url" id="cfg-bm-url" name="bluemap_url" autocomplete="off" spellcheck="false" placeholder="https://….trycloudflare.com" />
-                </div>
-              </div>
-            </div>
-
-            <div class="admin-form-footer">
-              <button type="submit" class="btn btn-primary btn-sm">Сохранить настройки</button>
-              <span class="inline-status" id="cfg-save-status" role="status"></span>
-            </div>
-          </form>
+        <div id="news-comment-login-prompt" class="news-comment-login-prompt hidden">
+          <span>Войди в профиль, чтобы оставлять комментарии к новостям.</span>
+          <button type="button" class="btn btn-sm btn-secondary" id="news-comment-goto-profile">Войти в профиль</button>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Floating Tech Support Chat Widget (bottom-right) -->
+  <div class="support-widget-wrap" id="support-widget-wrap">
+    <div class="support-popup hidden" id="support-popup" role="dialog" aria-label="Чат техподдержки Metro Mine">
+      <div class="support-popup-head">
+        <div class="support-popup-title">
+          <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+          <div>
+            <strong>Поддержка Metro Mine</strong>
+            <span id="support-popup-sub">Ответит администратор сервера</span>
+          </div>
+        </div>
+        <div class="support-head-actions">
+          <button type="button" class="support-new-btn hidden" id="support-list-btn" title="История всех обращений">История</button>
+          <button type="button" class="support-new-btn hidden" id="support-new-chat-btn" title="Начать новое обращение">+ Новый</button>
+          <button type="button" class="popover-close" id="support-close-btn" aria-label="Свернуть чат">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Ticket History List View -->
+      <div id="support-history-view" class="support-history-view hidden">
+        <div id="support-history-list" class="support-history-list" aria-live="polite"></div>
+        <div class="support-history-foot">
+          <button type="button" class="btn btn-sm btn-primary" id="support-history-new-btn">+ Новое обращение</button>
+        </div>
+      </div>
+
+      <div id="support-nick-gate" class="support-nick-gate">
+        <p>Укажи свой ник в Minecraft — так мы сразу поймём, кто пишет, и сможем помочь быстрее.</p>
+        <form id="support-start-form" class="wl-form compact">
+          <input type="text" id="support-nick-input" required maxlength="32" placeholder="Твой ник в Minecraft" autocomplete="off" spellcheck="false" />
+          <textarea id="support-first-msg" rows="3" required maxlength="2000" placeholder="Опиши вопрос или проблему…"></textarea>
+          <button type="submit" class="btn btn-sm btn-primary" id="support-start-btn">Начать чат</button>
+          <div class="form-feedback hidden" id="support-start-err" role="alert"></div>
+        </form>
+      </div>
+
+      <div id="support-chat-view" class="support-chat-view hidden">
+        <div id="support-chat-messages" class="support-messages-box" aria-live="polite"></div>
+        <div id="support-closed-banner" class="support-closed-banner hidden">
+          <span>Обращение закрыто администратором — писать сюда больше нельзя.</span>
+          <button type="button" class="btn btn-sm btn-primary" id="support-closed-new-btn">Создать новое обращение</button>
+        </div>
+        <form id="support-send-form" class="support-input-row">
+          <input type="text" id="support-msg-input" placeholder="Написать сообщение…" maxlength="2000" autocomplete="off" required />
+          <button type="submit" class="btn btn-sm btn-primary" aria-label="Отправить"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
+        </form>
+      </div>
+    </div>
+
+    <button type="button" class="support-fab" id="support-fab" aria-label="Открыть чат техподдержки" title="Техподдержка">
+      <svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg>
+      <span>Поддержка</span>
+      <span class="support-fab-badge hidden" id="support-fab-badge">0</span>
+    </button>
+  </div>
+
   <script src="vendor/supabase.js"></script>
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=25"></script>
 </body>
 </html>

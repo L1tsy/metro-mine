@@ -17,6 +17,8 @@ Admin features (Litsy + Xander):
 """
 
 import base64
+from datetime import datetime, timezone
+import gzip
 import json
 import os
 import re
@@ -53,6 +55,7 @@ MC_HOST = os.environ.get("MC_HOST", "127.0.0.1")
 MC_PORT = int(os.environ.get("MC_PORT", "25565"))
 SQUAREMAP_PORT = int(os.environ.get("SQUAREMAP_PORT", "8081"))
 BLUEMAP_PORT = int(os.environ.get("BLUEMAP_PORT", "8082"))
+MTR_MAP_PORT = int(os.environ.get("MTR_MAP_PORT", "8888"))
 CLOUDFLARED_EXE = os.environ.get("CLOUDFLARED_EXE", r"D:\metro-mine-server\tools\cloudflared.exe")
 WORLD_DIR = os.environ.get("WORLD_DIR", r"D:\metro-mine-server\world")
 SERVER_DIR = os.environ.get("SERVER_DIR", r"D:\metro-mine-server")
@@ -72,23 +75,34 @@ SYNC_INTERVAL = int(os.environ.get("SYNC_INTERVAL", "20"))
 
 
 # ---------------- Supabase Edge Function Helper ----------------
-def agent_call(payload: dict):
+def agent_call(payload: dict, retries: int = 3):
     if not AGENT_SECRET:
         raise RuntimeError("AGENT_SECRET is not set in server-agent/.env")
     url = f"{SUPABASE_URL}/functions/v1/agent-sync"
     data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "x-agent-secret": AGENT_SECRET,
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        raw = resp.read().decode("utf-8")
-        return json.loads(raw) if raw else {}
+    last_err = None
+    for attempt in range(retries):
+        req = urllib.request.Request(
+            url,
+            data=data,
+            headers={
+                "Content-Type": "application/json",
+                "x-agent-secret": AGENT_SECRET,
+                "Connection": "close",
+                "User-Agent": "MetroMine-Agent/2.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw else {}
+        except Exception as e:
+            last_err = e
+            if attempt < retries - 1:
+                time.sleep(0.8 * (attempt + 1))
+                continue
+            raise last_err
 
 
 def upsert_state(key: str, payload: dict, merge: bool = False):
@@ -96,8 +110,8 @@ def upsert_state(key: str, payload: dict, merge: bool = False):
 
 
 # ---------------- Cloudflare Quick Tunnels Manager ----------------
-TUNNEL_URL_RE = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
-tunnel_urls = {"squaremap_url": "", "bluemap_url": ""}
+TUNNEL_URL_RE = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
+tunnel_urls = {"squaremap_url": "", "bluemap_url": "", "mtr_map_url": ""}
 tunnel_procs = {}
 tunnel_lock = threading.Lock()
 last_status = {"online": False, "players_online": 0, "players_max": 20, "player_list": [], "version": "1.20.1 Fabric + MTR 4.0.5"}
@@ -145,7 +159,7 @@ def _run_tunnel_loop(name: str, config_key: str, local_port: int):
 
 def restart_tunnels(which: str = "all") -> str:
     """Terminate active cloudflared process(es) so their supervisor threads cleanly respawn fresh HTTPS URLs."""
-    keys = ["squaremap_url", "bluemap_url"] if which == "all" else [which]
+    keys = ["squaremap_url", "bluemap_url", "mtr_map_url"] if which == "all" else [which]
     restarted = []
     with tunnel_lock:
         for k in keys:
@@ -158,7 +172,8 @@ def restart_tunnels(which: str = "all") -> str:
                     pass
     if not restarted:
         return "⚠️ Активные процессы туннелей не найдены (возможно, уже перезапускаются)."
-    names = ["Squaremap (2D)" if k == "squaremap_url" else "BlueMap (3D)" for k in restarted]
+    labels = {"squaremap_url": "Squaremap (2D)", "bluemap_url": "BlueMap (3D)", "mtr_map_url": "MTR Live Trains"}
+    names = [labels.get(k, k) for k in restarted]
     return f"🔗 Перезапущены туннели: <b>{', '.join(names)}</b>.\nНовые HTTPS-ссылки автоматически опубликуются на сайт через ~5–8 сек!"
 
 
@@ -166,6 +181,7 @@ def start_tunnels():
     for name, key, port in [
         ("Squaremap", "squaremap_url", SQUAREMAP_PORT),
         ("BlueMap", "bluemap_url", BLUEMAP_PORT),
+        ("MTR Live Trains", "mtr_map_url", MTR_MAP_PORT),
     ]:
         threading.Thread(target=_run_tunnel_loop, args=(name, key, port), daemon=True).start()
 
@@ -549,6 +565,186 @@ def send_admin_log(message_html: str):
 JOIN_RE = re.compile(r"\[Server thread/INFO\]: ([A-Za-z0-9_]{2,32}) joined the game")
 LOST_CONN_RE = re.compile(r"\[Server thread/INFO\]: (?:com\.mojang\.authlib\.GameProfile@[^\[]+\[id=[^,]+,name=([A-Za-z0-9_]{2,32})[^\]]*\] \([^)]+\)|([A-Za-z0-9_]{2,32})) lost connection: (.+)")
 LAG_RE = re.compile(r"Can't keep up!.*Running (\d+)ms or (\d+) ticks behind")
+CHAT_LINK_RE = re.compile(r"\[Server thread/INFO\]: (?:<([A-Za-z0-9_]{2,32})>|\[Not Secure\] <([A-Za-z0-9_]{2,32})>)\s+!link\s+(?:MM-)?([A-Za-z0-9]{4,12})\b", re.IGNORECASE)
+
+
+# ---------------- Minimal Stdlib NBT Reader & Player Stats Collector ----------------
+def _read_nbt_tag(buf: bytes, pos: int, tag_type=None):
+    if tag_type is None:
+        tag_type = buf[pos]
+        pos += 1
+        if tag_type == 0:
+            return None, None, pos
+        nlen = struct.unpack_from(">H", buf, pos)[0]
+        pos += 2
+        name = buf[pos:pos + nlen].decode("utf-8", "replace")
+        pos += nlen
+    else:
+        name = None
+    if tag_type == 1:
+        val = struct.unpack_from(">b", buf, pos)[0]; pos += 1
+    elif tag_type == 2:
+        val = struct.unpack_from(">h", buf, pos)[0]; pos += 2
+    elif tag_type == 3:
+        val = struct.unpack_from(">i", buf, pos)[0]; pos += 4
+    elif tag_type == 4:
+        val = struct.unpack_from(">q", buf, pos)[0]; pos += 8
+    elif tag_type == 5:
+        val = struct.unpack_from(">f", buf, pos)[0]; pos += 4
+    elif tag_type == 6:
+        val = struct.unpack_from(">d", buf, pos)[0]; pos += 8
+    elif tag_type == 7:
+        l = struct.unpack_from(">i", buf, pos)[0]; pos += 4
+        val = buf[pos:pos + l]; pos += l
+    elif tag_type == 8:
+        l = struct.unpack_from(">H", buf, pos)[0]; pos += 2
+        val = buf[pos:pos + l].decode("utf-8", "replace"); pos += l
+    elif tag_type == 9:
+        et = buf[pos]; pos += 1
+        l = struct.unpack_from(">i", buf, pos)[0]; pos += 4
+        val = []
+        for _ in range(l):
+            _, item, pos = _read_nbt_tag(buf, pos, et)
+            val.append(item)
+    elif tag_type == 10:
+        val = {}
+        while True:
+            k, v, pos = _read_nbt_tag(buf, pos)
+            if k is None:
+                break
+            val[k] = v
+    elif tag_type == 11:
+        l = struct.unpack_from(">i", buf, pos)[0]; pos += 4
+        val = list(struct.unpack_from(f">{l}i", buf, pos)); pos += 4 * l
+    elif tag_type == 12:
+        l = struct.unpack_from(">i", buf, pos)[0]; pos += 4
+        val = list(struct.unpack_from(f">{l}q", buf, pos)); pos += 8 * l
+    else:
+        raise ValueError(f"Unknown NBT tag {tag_type}")
+    return name, val, pos
+
+
+def _load_nbt(path: Path) -> dict:
+    with gzip.open(path, "rb") as f:
+        raw = f.read()
+    _, root, _ = _read_nbt_tag(raw, 0)
+    return root if isinstance(root, dict) else {}
+
+
+def _ts_to_iso(ts: float):
+    if not ts:
+        return None
+    return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+
+
+def collect_mc_players(world_dir: str, server_dir: str, online_nicks=None) -> list:
+    wpath = Path(world_dir)
+    spath = Path(server_dir)
+    online_set = {str(n).lower() for n in (online_nicks or []) if n}
+
+    # 1. Read MTR balances from scoreboard.dat
+    balances = {}
+    sb_path = wpath / "data" / "scoreboard.dat"
+    if sb_path.exists():
+        try:
+            sb = _load_nbt(sb_path).get("data", {})
+            for sc in sb.get("PlayerScores", []):
+                if sc.get("Objective") == "mtr_balance" and sc.get("Name"):
+                    balances[str(sc["Name"]).lower()] = int(sc.get("Score", 0))
+        except Exception as e:
+            print(f"[PLAYERS] scoreboard read err: {e}", flush=True)
+
+    # 2. Map usernames -> candidate UUIDs from usercache.json
+    nick_uuids = {}
+    nick_cased = {}
+    uc_path = spath / "usercache.json"
+    if uc_path.exists():
+        try:
+            for entry in json.loads(uc_path.read_text(encoding="utf-8")):
+                name = str(entry.get("name", "")).strip()
+                uid = str(entry.get("uuid", "")).strip()
+                if not name or not uid:
+                    continue
+                low = name.lower()
+                nick_cased.setdefault(low, name)
+                nick_uuids.setdefault(low, [])
+                if uid not in nick_uuids[low]:
+                    nick_uuids[low].append(uid)
+        except Exception as e:
+            print(f"[PLAYERS] usercache read err: {e}", flush=True)
+
+    # Include any players who have a balance even if expired from usercache
+    for low in balances:
+        nick_cased.setdefault(low, low)
+        nick_uuids.setdefault(low, [])
+
+    out = []
+    for low, name in nick_cased.items():
+        best_uid = None
+        best_play_ticks = -1
+        best_stats = {}
+        best_pd = {}
+        first_ts = None
+        last_ts = None
+
+        for uid in nick_uuids.get(low, []):
+            st_file = wpath / "stats" / f"{uid}.json"
+            pd_file = wpath / "playerdata" / f"{uid}.dat"
+            play_ticks = 0
+            cust = {}
+            if st_file.exists():
+                try:
+                    cust = json.loads(st_file.read_text(encoding="utf-8")).get("stats", {}).get("minecraft:custom", {})
+                    play_ticks = int(cust.get("minecraft:play_time", 0))
+                except Exception:
+                    pass
+                st_stat = st_file.stat()
+                if first_ts is None or st_stat.st_ctime < first_ts:
+                    first_ts = st_stat.st_ctime
+                if last_ts is None or st_stat.st_mtime > last_ts:
+                    last_ts = st_stat.st_mtime
+
+            pd_data = {}
+            if pd_file.exists():
+                try:
+                    pd_data = _load_nbt(pd_file)
+                except Exception:
+                    pass
+                pd_stat = pd_file.stat()
+                if first_ts is None or pd_stat.st_ctime < first_ts:
+                    first_ts = pd_stat.st_ctime
+                if last_ts is None or pd_stat.st_mtime > last_ts:
+                    last_ts = pd_stat.st_mtime
+
+            if play_ticks > best_play_ticks or (best_uid is None and (st_file.exists() or pd_file.exists())):
+                best_play_ticks = play_ticks
+                best_uid = uid
+                best_stats = cust
+                best_pd = pd_data
+
+        pos = best_pd.get("Pos")
+        lx = float(pos[0]) if isinstance(pos, list) and len(pos) >= 3 else None
+        ly = float(pos[1]) if isinstance(pos, list) and len(pos) >= 3 else None
+        lz = float(pos[2]) if isinstance(pos, list) and len(pos) >= 3 else None
+        dim = str(best_pd.get("Dimension") or "minecraft:overworld")
+        walk_cm = int(best_stats.get("minecraft:walk_one_cm", 0)) + int(best_stats.get("minecraft:sprint_one_cm", 0))
+
+        out.append({
+            "mc_username": name,
+            "mc_uuid": best_uid,
+            "play_time_sec": max(0, best_play_ticks) // 20,
+            "metro_balance": balances.get(low, 0),
+            "last_x": round(lx, 1) if lx is not None else None,
+            "last_y": round(ly, 1) if ly is not None else None,
+            "last_z": round(lz, 1) if lz is not None else None,
+            "last_dim": dim,
+            "first_seen": _ts_to_iso(first_ts),
+            "last_seen": _ts_to_iso(last_ts),
+            "sessions_count": int(best_stats.get("minecraft:leave_game", 0)),
+            "walk_meters": walk_cm // 100,
+            "is_online": low in online_set,
+        })
+    return out
 
 
 def server_log_watcher_loop():
@@ -575,6 +771,27 @@ def server_log_watcher_loop():
                     chunk = f.read()
                     pos = f.tell()
                 for line in chunk.splitlines():
+                    m_link = CHAT_LINK_RE.search(line)
+                    if m_link:
+                        nick = m_link.group(1) or m_link.group(2)
+                        code = m_link.group(3).upper()
+                        try:
+                            res = agent_call({"action": "confirm_link", "mc_username": nick, "code": code})
+                            if res.get("ok"):
+                                print(f"[LINK] Verified {nick} with code {code}", flush=True)
+                                run_rcon(f'tellraw {nick} {{"text":"[Metro Mine] ✅ Никнейм {nick} успешно привязан к профилю на сайте!","color":"green"}}')
+                                send_admin_log(f"🔗 <b>{esc_html(nick)}</b> привязал свой никнейм к профилю на сайте")
+                            else:
+                                err = res.get("error", "unknown")
+                                msg = "Код не найден или истёк." if err == "code_not_found_or_expired" else (
+                                    "Код выдан для другого никнейма!" if err == "nick_mismatch" else (
+                                    "Этот никнейм уже привязан к другому аккаунту." if err == "nick_already_claimed" else f"Ошибка: {err}"
+                                ))
+                                run_rcon(f'tellraw {nick} {{"text":"[Metro Mine] ❌ {msg}","color":"red"}}')
+                        except Exception as e:
+                            print(f"[LINK] confirm error for {nick}: {e}", flush=True)
+                        continue
+
                     m_join = JOIN_RE.search(line)
                     if m_join:
                         nick = m_join.group(1)
@@ -1352,14 +1569,305 @@ def telegram_bot_loop():
                             send_msg(cb_chat_id, "📣 Напиши <b>текст объявления</b> — он сразу уйдёт в чат сервера от имени <code>[Metro Mine]</code> (или <code>/cancel</code>):")
                     else:
                         tg_call("answerCallbackQuery", {"callback_query_id": cb["id"], "text": ""})
-            # Fast 3-second poll for new website whitelist requests!
+            # Main loop handles whitelist/reward/link sync cleanly without thread contention
             now = time.time()
-            if now - last_wl_check >= 3:
+            if now - last_wl_check >= 15:
                 last_wl_check = now
-                sync_whitelist_background()
         except Exception as e:
             print(f"[TG] poll err: {e}", flush=True)
             time.sleep(3)
+
+
+def _detect_train_model(vehicle_id: str) -> str:
+    vid = str(vehicle_id or "").lower()
+    if "retro_702" in vid or "702" in vid: return "Тип «Д» (81-702)"
+    if "retro_701" in vid or "701" in vid: return "Тип «Г» (81-701)"
+    if "vityaz" in vid or "931" in vid: return "71-931М «Витязь-М»"
+    if "775_2" in vid or "2026" in vid: return "81-775.2 «Москва 2026»"
+    if "775" in vid or "2024" in vid: return "81-775 «Москва 2024»"
+    if "2020" in vid: return "81-775 «Москва-2020»"
+    if "765_4" in vid or "2019" in vid: return "81-765.4 «Москва-2019»"
+    if "765_5" in vid: return "81-765.5 «Москва»"
+    if "765" in vid: return "81-765 «Москва»"
+    if "760" in vid or "oka" in vid: return "81-760 «Ока»"
+    if "740_4" in vid or "741_4" in vid or "rusich" in vid: return "81-740.4 «Русич»"
+    if "720_1" in vid: return "81-720.1 «Яуза»"
+    if "720" in vid or "yauza" in vid: return "81-720 «Яуза»"
+    if "ks75" in vid or "strela" in vid or "red_arrow" in vid: return "81-717.5М «Красная Стрела 75»"
+    if "717" in vid or "714" in vid or "nomer" in vid: return "81-717 «Номерной»"
+    if "715" in vid or "716" in vid: return "81-715/716 «И»"
+    if "ezh" in vid or "710" in vid: return "Еж3 (81-710)"
+    if "balt" in vid or "725" in vid: return "81-725 «Балтиец»"
+    if "911" in vid or "lion" in vid or "tram" in vid or "lvenok" in vid: return "71-911ЕМ «Львёнок»"
+    return vehicle_id or "Состав MTR"
+
+
+def _guess_line_meta(route_name: str, color_int: int):
+    rn = str(route_name or "").lower()
+    if "красн" in rn: return "1", "Красная линия", "#E42313"
+    if "зелен" in rn or "зелён" in rn: return "2", "Зелёная линия", "#199F49"
+    if "син" in rn: return "3", "Синяя линия", "#0078BF"
+    if "оранж" in rn: return "4", "Оранжевая линия", "#FF8700"
+    if "тм" in rn or "трамв" in rn or "сельск" in rn or "вишн" in rn: return "Т1", "Трамвай №1", "#F5B800"
+    return "", route_name or "Линия метро", f"#{int(color_int or 0) & 0xFFFFFF:06X}"
+
+
+def collect_live_trains() -> dict:
+    """Query real-time MTR 4 webserver on localhost:MTR_MAP_PORT for active trains & schedules."""
+    base = f"http://{MC_HOST}:{MTR_MAP_PORT}"
+    sr_raw = urllib.request.urlopen(f"{base}/mtr/api/map/stations-and-routes?dimension=0", timeout=4).read().decode("utf-8")
+    sr = json.loads(sr_raw).get("data", {})
+    stations = sr.get("stations", [])
+    routes = sr.get("routes", [])
+    if not stations or not routes:
+        return {"serverTime": int(time.time() * 1000), "trains": []}
+
+    st_name_by_id = {str(s["id"]).upper(): s.get("name", "") for s in stations}
+    route_by_hex = {}
+    for r in routes:
+        if r.get("hidden") or len(r.get("stations", [])) < 2:
+            continue
+        route_by_hex[str(r["id"]).upper()] = r
+
+    cur_ms = int(time.time() * 1000)
+    trains_map = {}
+
+    # Query arrivals per station so we know exact stationId for every arrival (27 local calls ~40ms total)
+    for st_obj in stations:
+        sid = str(st_obj["id"]).upper()
+        req = urllib.request.Request(
+            f"{base}/mtr/api/map/arrivals",
+            data=json.dumps({
+                "stationIdsHex": [st_obj["id"]],
+                "maxCountPerPlatform": 4,
+                "dimension": 0,
+            }).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            arr_resp = json.loads(urllib.request.urlopen(req, timeout=3).read().decode("utf-8"))
+        except Exception:
+            continue
+        arr_data = arr_resp.get("data", {})
+        if arr_data.get("currentTime"):
+            cur_ms = int(arr_data["currentTime"])
+
+        for a in arr_data.get("arrivals", []):
+            rid_int = a.get("routeId")
+            if rid_int is None:
+                continue
+            rhex = f"{int(rid_int) & 0xFFFFFFFFFFFFFFFF:016X}"
+            r = route_by_hex.get(rhex)
+            if not r:
+                continue
+            r_stations = r.get("stations", [])
+            r_durs = r.get("durations", [])
+            match_idx = -1
+            for i, rs in enumerate(r_stations):
+                if str(rs.get("id", "")).upper() == sid:
+                    match_idx = i
+                    break
+            if match_idx < 0:
+                continue
+
+            arr_ms = int(a.get("arrival") or 0)
+            dep_ms = int(a.get("departure") or arr_ms)
+            if arr_ms <= 0:
+                continue
+            if dep_ms < arr_ms:
+                dep_ms = arr_ms + int(r_stations[match_idx].get("dwellTime") or 15000)
+
+            # Exact MTR 4 math (verified to 1ms): arrival[i+1] = departure[i] + durations[i]
+            # So arrival[match_idx] - arrival[0] == sum(dwell[j] + durations[j] for j in 0..match_idx-1)
+            cum_ms = 0
+            for j in range(match_idx):
+                j_dwell = int(r_stations[j].get("dwellTime") or 20000)
+                j_dur = int(r_durs[j]) if j < len(r_durs) else 30000
+                cum_ms += j_dwell + j_dur
+            origin_arr_ms = arr_ms - cum_ms
+            origin_bucket = round(origin_arr_ms / 15000)
+            key = f"{rhex}:{origin_bucket}"
+
+            # Collect ALL real station observations for this train (no drift!)
+            if key not in trains_map:
+                cars = a.get("cars") or []
+                first_vid = cars[0].get("vehicleId", "") if cars else ""
+                occ_vals = [float(c.get("occupancy", 0) or 0) for c in cars]
+                occ_pct = round((sum(occ_vals) / len(occ_vals)) * 100) if occ_vals else 0
+                line_num, line_name, col_hex = _guess_line_meta(r.get("name", ""), r.get("color", 0))
+                trains_map[key] = {
+                    "id": key,
+                    "route": r,
+                    "routeName": r.get("name", ""),
+                    "lineNumber": line_num,
+                    "lineName": line_name,
+                    "color": col_hex,
+                    "destination": a.get("destination") or "",
+                    "model": _detect_train_model(first_vid),
+                    "vehicleId": first_vid,
+                    "cars": len(cars) or 1,
+                    "occupancy": occ_pct,
+                    "realtime": bool(a.get("realtime")),
+                    "deviationMs": int(a.get("deviation") or 0),
+                    "obs": {},
+                }
+            entry = trains_map[key]
+            if a.get("realtime"):
+                entry["realtime"] = True
+            # Keep exact observed (arr_ms, dep_ms) for this station index
+            if match_idx not in entry["obs"] or a.get("realtime"):
+                entry["obs"][match_idx] = (arr_ms, dep_ms)
+
+    final_trains = []
+    for entry in trains_map.values():
+        r = entry["route"]
+        r_stations = r.get("stations", [])
+        r_durs = r.get("durations", [])
+        obs = entry["obs"]
+        if not obs:
+            continue
+        stops = [None] * len(r_stations)
+        for idx, val in obs.items():
+            stops[idx] = val
+        anchor = min(obs.keys())
+        # Fill missing forward stops using EXACT MTR 4 math: arrival[i] = departure[i-1] + durations[i-1]
+        for i in range(anchor + 1, len(r_stations)):
+            if stops[i] is not None:
+                continue
+            prev_dep = stops[i - 1][1]
+            dwell = int(r_stations[i].get("dwellTime") or 20000)
+            dur = int(r_durs[i - 1]) if (i - 1) < len(r_durs) else 30000
+            s_arr = prev_dep + max(1000, dur)
+            stops[i] = (s_arr, s_arr + dwell)
+        # Fill missing backward stops (already passed stations): departure[i] = arrival[i+1] - durations[i]
+        for i in range(anchor - 1, -1, -1):
+            if stops[i] is not None:
+                continue
+            next_arr = stops[i + 1][0]
+            dwell = int(r_stations[i].get("dwellTime") or 20000)
+            dur = int(r_durs[i]) if i < len(r_durs) else 30000
+            s_dep = next_arr - max(1000, dur)
+            stops[i] = (s_dep - dwell, s_dep)
+
+        if cur_ms < stops[0][0] - 30000 or cur_ms > stops[-1][1] + 35000:
+            continue
+
+        compact_stops = []
+        for rs, (sa_t, sd_t) in zip(r_stations, stops):
+            st_label = st_name_by_id.get(str(rs.get("id", "")).upper(), rs.get("name", ""))
+            compact_stops.append({
+                "n": st_label,
+                "x": int(rs.get("x", 0)),
+                "z": int(rs.get("z", 0)),
+                "a": sa_t,
+                "d": max(sa_t, sd_t),
+            })
+
+        final_trains.append({
+            "id": entry["id"],
+            "routeName": entry["routeName"],
+            "lineNumber": entry["lineNumber"],
+            "lineName": entry["lineName"],
+            "color": entry["color"],
+            "destination": entry["destination"] or compact_stops[-1]["n"],
+            "model": entry["model"],
+            "vehicleId": entry["vehicleId"],
+            "cars": entry["cars"],
+            "occupancy": entry["occupancy"],
+            "realtime": entry["realtime"],
+            "deviationMs": entry["deviationMs"],
+            "stops": compact_stops,
+            "_obs_cnt": len(obs),
+        })
+
+    # Deduplicate same physical train on the same route using line-aware headway threshold
+    # (Metro lines have >=120s headway -> anything within 85s is the same train; Tram T1 has 67s -> 48s)
+    final_trains.sort(key=lambda x: (-int(x["realtime"]), -x["_obs_cnt"], x["stops"][0]["a"]))
+    deduped = []
+    for tr in final_trains:
+        t0 = tr["stops"][0]["a"]
+        min_gap_ms = 48000 if tr["lineNumber"] == "Т1" else 85000
+        dup = False
+        for kept in deduped:
+            if kept["routeName"] == tr["routeName"] and abs(kept["stops"][0]["a"] - t0) < min_gap_ms:
+                dup = True
+                break
+        if not dup:
+            # Stable physical ID based on route + quantized start slot (so ID never flickers between polls)
+            slot = round(t0 / min_gap_ms)
+            tr["id"] = f"{tr['routeName']}#{slot}"
+            tr.pop("_obs_cnt", None)
+            deduped.append(tr)
+
+    return {
+        "serverTime": cur_ms,
+        "trains": deduped,
+    }
+
+
+def check_pending_links_in_log():
+    """Actively query pending link codes from Supabase and verify against recent Minecraft server chat log."""
+    log_path = Path(SERVER_DIR) / "logs" / "latest.log"
+    if not log_path.exists():
+        return
+    try:
+        res = agent_call({"action": "list_pending_links"})
+        pending = res.get("data") or []
+        if not pending:
+            return
+        # Read last ~600 lines of latest.log
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-600:]
+        chat_entries = []
+        for line in lines:
+            m = CHAT_LINK_RE.search(line)
+            if m:
+                nick = (m.group(1) or m.group(2) or "").strip()
+                code = f"MM-{m.group(3).upper()}"
+                if nick:
+                    chat_entries.append((nick, nick.lower(), code))
+        if not chat_entries:
+            return
+        for row in pending:
+            want_nick_low = str(row.get("mc_username_lower") or "").lower()
+            want_code = str(row.get("code") or "").upper()
+            for nick, nick_low, code in reversed(chat_entries):
+                if nick_low == want_nick_low and code == want_code:
+                    cres = agent_call({"action": "confirm_link", "mc_username": nick, "code": want_code})
+                    if cres.get("ok"):
+                        print(f"[LINK-SCAN] Verified {nick} via latest.log ({want_code})", flush=True)
+                        try:
+                            run_rcon(f'tellraw {nick} {{"text":"[Metro Mine] ✅ Профиль на сайте успешно подтверждён для {nick}!","color":"green"}}')
+                        except Exception:
+                            pass
+                        send_admin_log(f"🔗 <b>{esc_html(nick)}</b> подтвердил свой профиль на сайте")
+                    break
+    except Exception as e:
+        print(f"[LINK-SCAN] err: {e}", flush=True)
+
+
+def sync_player_rewards_background():
+    """Pay out pending MTR fare rewards (daily bonus / quiz) via RCON scoreboard players add."""
+    if not RCON_PASSWORD:
+        return
+    try:
+        res = agent_call({"action": "list_pending_rewards"})
+        for row in res.get("data") or []:
+            nick = row.get("mc_username")
+            amount = int(row.get("amount") or 0)
+            rid = row.get("id")
+            if not nick or amount <= 0 or not rid:
+                continue
+            try:
+                resp = run_rcon(f"scoreboard players add {nick} mtr_balance {amount}")
+                print(f"[REWARD] +{amount} mtr_balance -> {nick}: {resp}", flush=True)
+                kind_ru = "Ежедневный проездной" if row.get("kind") == "daily" else "Викторина метро"
+                run_rcon(f'tellraw {nick} {{"text":"[Metro Mine] 💳 {kind_ru}: +{amount} ₽ начислено на ваш баланс метро!","color":"gold"}}')
+                agent_call({"action": "mark_reward_paid", "id": rid})
+            except Exception as e:
+                print(f"[REWARD] RCON err for {nick}: {e}", flush=True)
+    except Exception as e:
+        print(f"[REWARD] poll err: {e}", flush=True)
 
 
 def sync_whitelist_background():
@@ -1369,6 +1877,10 @@ def sync_whitelist_background():
             res = agent_call({"action": "list_whitelist", "status": "approved", "unsynced_only": True})
             for row in res.get("data") or []:
                 nick = row["mc_username"]
+                req_type = row.get("request_type") or "whitelist"
+                if req_type != "whitelist":
+                    agent_call({"action": "update_whitelist", "id": row["id"], "patch": {"synced_to_server": True}})
+                    continue
                 try:
                     resp = run_rcon(f"whitelist add {nick}")
                     print(f"[RCON] whitelist add {nick} -> {resp}", flush=True)
@@ -1396,14 +1908,29 @@ def sync_whitelist_background():
             print(f"[WL] pending check err: {e}", flush=True)
 
 
+def _live_trains_sync_loop():
+    """Dedicated fast 5-second loop syncing real MTR 4 trains from localhost:8888 to Supabase."""
+    while True:
+        try:
+            if last_status.get("online"):
+                lt = collect_live_trains()
+                upsert_state("live_trains", lt)
+        except Exception as e:
+            print(f"[TRAINS] sync err: {e}", flush=True)
+        time.sleep(5)
+
+
 def main():
     global last_status
     print("Metro Mine Sync + Tunnels + Interactive Telegram Bot started.", flush=True)
     start_tunnels()
     threading.Thread(target=telegram_bot_loop, daemon=True).start()
     threading.Thread(target=server_log_watcher_loop, daemon=True).start()
+    threading.Thread(target=_live_trains_sync_loop, daemon=True).start()
 
     last_chunks_sync = 0
+    last_players_sync = 0
+    last_trains_sync = 0
     last_status_push = 0
     prev_online = None
     prev_players_cnt = None
@@ -1453,7 +1980,19 @@ def main():
                     last_chunks_sync = now
                     print(f"[CHUNKS] synced {chunks['chunks_count']} chunks", flush=True)
 
+            if WORLD_DIR and (now - last_players_sync >= 60):
+                try:
+                    players = collect_mc_players(WORLD_DIR, SERVER_DIR, st.get("player_list"))
+                    if players:
+                        agent_call({"action": "sync_players", "players": players})
+                        last_players_sync = now
+                        print(f"[PLAYERS] synced {len(players)} player profiles", flush=True)
+                except Exception as e:
+                    print(f"[PLAYERS] sync err: {e}", flush=True)
+
             sync_whitelist_background()
+            sync_player_rewards_background()
+            check_pending_links_in_log()
         except Exception as e:
             print(f"[ERR] {e}", flush=True)
 
