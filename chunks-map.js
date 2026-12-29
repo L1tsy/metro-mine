@@ -191,68 +191,39 @@ export class ChunksMapRenderer {
       }
     }
 
-    // 3. Metro Overlay (exact world coordinates: real curved MTR 4 rails + stations)
+    // 3. Metro Overlay (exact world coordinates: neutral uncolored MTR 4 rails + stations)
     if (this.showMetro && this.metroData) {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const railStroke = isDark ? 'rgba(226, 232, 240, 0.68)' : 'rgba(30, 41, 59, 0.68)';
+
       if (Array.isArray(this.metroData.railCurves) && this.metroData.railCurves.length > 0) {
-        // Draw real curved MTR 4 rail paths (exact curves, switches, turnbacks, depots!)
-        const byColor = new Map();
-        for (const rc of this.metroData.railCurves) {
-          const c = rc.c || '#94A3B8';
-          if (!byColor.has(c)) byColor.set(c, []);
-          byColor.get(c).push(rc.p);
-        }
-        const lw = Math.max(2.0, Math.min(4.2, this.cam.scale * 5.2));
+        const lw = Math.max(1.6, Math.min(3.2, this.cam.scale * 4.2));
+        ctx.strokeStyle = railStroke;
+        ctx.lineWidth = lw;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-
-        // Draw depot/service rails first underneath passenger lines
-        const order = ['#94A3B8', ...[...byColor.keys()].filter(k => k !== '#94A3B8')];
-        for (const col of order) {
-          const list = byColor.get(col);
-          if (!list) continue;
-          ctx.strokeStyle = col;
-          ctx.lineWidth = col === '#94A3B8' ? Math.max(1.2, lw * 0.65) : lw;
-          ctx.beginPath();
-          for (const flat of list) {
-            for (let i = 0; i < flat.length; i += 2) {
-              const p = this.worldToScreen(flat[i], flat[i + 1]);
-              if (i === 0) ctx.moveTo(p.x, p.y);
-              else ctx.lineTo(p.x, p.y);
-            }
-          }
-          ctx.stroke();
-        }
-      } else {
-        // Fallback: straight chords if railCurves not present
-        if (Array.isArray(this.metroData.rails) && this.metroData.rails.length > 0) {
-          ctx.strokeStyle = document.documentElement.getAttribute('data-theme') === 'dark'
-            ? 'rgba(255, 255, 255, 0.45)' : 'rgba(20, 24, 33, 0.35)';
-          ctx.lineWidth = Math.max(1.2, Math.min(2.6, this.cam.scale * 4));
-          ctx.beginPath();
-          for (const [x1, z1, x2, z2] of this.metroData.rails) {
-            const p1 = this.worldToScreen(x1, z1);
-            const p2 = this.worldToScreen(x2, z2);
-            ctx.moveTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y);
-          }
-          ctx.stroke();
-        }
-        const stById = new Map((this.metroData.stations || []).map(s => [s.id, s]));
-        for (const route of this.metroData.routes || []) {
-          const pts = (route.stationIds || []).map(id => stById.get(id)).filter(Boolean);
-          if (pts.length < 2) continue;
-          ctx.strokeStyle = route.color || '#E42313';
-          ctx.lineWidth = 3.2;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          pts.forEach((st, idx) => {
-            const p = this.worldToScreen(st.x, st.z);
-            if (idx === 0) ctx.moveTo(p.x, p.y);
+        ctx.beginPath();
+        for (const rc of this.metroData.railCurves) {
+          const flat = rc.p;
+          if (!flat || flat.length < 4) continue;
+          for (let i = 0; i < flat.length; i += 2) {
+            const p = this.worldToScreen(flat[i], flat[i + 1]);
+            if (i === 0) ctx.moveTo(p.x, p.y);
             else ctx.lineTo(p.x, p.y);
-          });
-          ctx.stroke();
+          }
         }
+        ctx.stroke();
+      } else if (Array.isArray(this.metroData.rails) && this.metroData.rails.length > 0) {
+        ctx.strokeStyle = railStroke;
+        ctx.lineWidth = Math.max(1.2, Math.min(2.6, this.cam.scale * 4));
+        ctx.beginPath();
+        for (const [x1, z1, x2, z2] of this.metroData.rails) {
+          const p1 = this.worldToScreen(x1, z1);
+          const p2 = this.worldToScreen(x2, z2);
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+        }
+        ctx.stroke();
       }
 
       ctx.font = "600 11px 'Onest', sans-serif";
