@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="preload" href="fonts/Onest.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
 </head>
 <body>
   <a class="skip" href="#content">Перейти к содержимому</a>
@@ -907,6 +907,11 @@
               <span>Заявки</span>
               <span class="admin-badge" id="admin-tab-wl-count">0</span>
             </button>
+            <button type="button" class="admin-tab" data-admin-tab="server" data-role="admin" role="tab" aria-selected="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg>
+              <span>Сервер</span>
+              <span class="admin-badge hidden" id="admin-tab-server-count">0</span>
+            </button>
             <button type="button" class="admin-tab" data-admin-tab="history" data-role="admin" role="tab" aria-selected="false">
               <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
               <span>История</span>
@@ -1064,8 +1069,23 @@
                 <button type="button" class="wl-filter-btn" data-build-filter="in_progress">В работе</button>
                 <button type="button" class="wl-filter-btn" data-build-filter="review">На проверке</button>
                 <button type="button" class="wl-filter-btn" data-build-filter="done">Готово</button>
+                <button type="button" class="btn btn-sm btn-secondary" id="builder-req-restart-btn" title="Попросить администратора перезапустить сервер">Попросить перезапуск</button>
               </div>
             </div>
+
+            <!-- Builder Restart Request Drawer -->
+            <form id="builder-restart-form" class="admin-subcard builder-restart-drawer hidden">
+              <div class="news-editor-head">
+                <h3 class="admin-subcard-title">Запрос на перезапуск сервера <span>уйдёт админам в Telegram и пульт</span></h3>
+                <button type="button" class="popover-close" id="builder-restart-close" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+              <div class="builder-restart-row">
+                <input type="text" id="builder-restart-reason" required maxlength="240" placeholder="Укажи причину (например: подвисли поезда на 3-й линии / нужно обновить чанки)…" autocomplete="off" />
+                <button type="submit" class="btn btn-sm btn-primary" id="builder-restart-submit">Отправить запрос</button>
+              </div>
+              <div class="form-feedback hidden" id="builder-restart-msg" role="status"></div>
+              <div id="builder-restart-history" class="srv-cmd-log compact"></div>
+            </form>
 
             <div class="builds-workspace">
               <div class="builds-map-wrap" id="builds-viewport">
@@ -1249,6 +1269,69 @@
               <input type="search" id="admin-wl-search" class="wl-search-input" placeholder="Поиск по нику…" autocomplete="off" spellcheck="false" />
             </div>
             <div id="admin-requests-list" aria-live="polite" class="admin-requests"></div>
+          </div>
+
+          <!-- PANEL: SERVER CONTROL PANEL (ADMIN ONLY — mirror of Telegram Bot + Maps) -->
+          <div class="admin-panel hidden" id="admin-panel-server" role="tabpanel">
+            <!-- Builder Restart Requests Pending Admin Approval -->
+            <div id="srv-restart-requests-box" class="admin-subcard srv-approval-card hidden">
+              <h3 class="admin-subcard-title">Запросы строителей на перезапуск</h3>
+              <div id="srv-restart-requests-list" class="srv-approval-list"></div>
+            </div>
+
+            <div class="srv-control-grid">
+              <!-- Power & Maps -->
+              <div class="admin-subcard">
+                <h3 class="admin-subcard-title">Питание сервера Minecraft</h3>
+                <div class="srv-btn-row">
+                  <button type="button" class="btn btn-sm btn-primary" data-srv-cmd="server_start">▶ Запустить сервер</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-srv-cmd="server_restart" data-confirm="Перезапустить сервер Metro Mine? Мир сохранится перед выключением.">🔄 Перезапустить</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-srv-cmd="server_stop" data-confirm="Остановить сервер Metro Mine?">⏹ Остановить</button>
+                </div>
+
+                <h3 class="admin-subcard-title" style="margin-top:18px">Карты, изометрия и туннели</h3>
+                <div class="srv-btn-grid">
+                  <button type="button" class="btn btn-sm btn-secondary" data-srv-cmd="render_squaremap">🗺 Перерисовать 2D-карту (Squaremap)</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-srv-cmd="render_bluemap">🧊 Перерисовать 3D-изометрию (BlueMap)</button>
+                  <button type="button" class="btn btn-sm btn-secondary" data-srv-cmd="sync_chunks">🧱 Обновить «Чанки и рельсы»</button>
+                  <button type="button" class="btn btn-sm btn-primary" data-srv-cmd="render_all_maps">✨ Пересобрать ВСЕ карты сразу</button>
+                  <button type="button" class="btn btn-sm btn-ghost" data-srv-cmd="tunnels_restart">🔗 Перезапустить туннели карт (HTTPS)</button>
+                </div>
+                <div class="form-feedback hidden" id="srv-action-status" role="status"></div>
+              </div>
+
+              <!-- Say, Whitelist & RCON Console -->
+              <div class="admin-subcard">
+                <h3 class="admin-subcard-title">Объявление в чат сервера <span>/say</span></h3>
+                <form id="srv-say-form" class="srv-inline-form">
+                  <input type="text" id="srv-say-input" required maxlength="300" placeholder="Текст объявления для всех игроков на сервере…" autocomplete="off" />
+                  <button type="submit" class="btn btn-sm btn-primary">Отправить</button>
+                </form>
+
+                <h3 class="admin-subcard-title" style="margin-top:16px">Быстрый вайтлист <span>RCON</span></h3>
+                <div class="srv-inline-form">
+                  <input type="text" id="srv-wl-nick" maxlength="32" placeholder="Ник игрока в Minecraft" autocomplete="off" spellcheck="false" />
+                  <button type="button" class="btn btn-sm btn-primary" id="srv-wl-add-btn">+ Добавить</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="srv-wl-rm-btn">− Убрать</button>
+                  <button type="button" class="btn btn-sm btn-secondary" id="srv-wl-list-btn">Список</button>
+                </div>
+
+                <h3 class="admin-subcard-title" style="margin-top:16px">Консоль сервера <span>RCON /cmd</span></h3>
+                <form id="srv-rcon-form" class="srv-inline-form">
+                  <input type="text" id="srv-rcon-input" required maxlength="300" placeholder="Например: time set day или list" autocomplete="off" spellcheck="false" />
+                  <button type="submit" class="btn btn-sm btn-secondary">Выполнить</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Live Command Execution Log -->
+            <div class="admin-subcard" style="margin-top:16px">
+              <div class="news-editor-head">
+                <h3 class="admin-subcard-title">Журнал команд и ответов сервера</h3>
+                <button type="button" class="btn btn-sm btn-ghost" id="srv-log-refresh-btn">Обновить лог</button>
+              </div>
+              <div id="srv-cmd-log" class="srv-cmd-log" aria-live="polite"></div>
+            </div>
           </div>
 
           <!-- PANEL: METRO HISTORY CMS -->
@@ -1574,6 +1657,6 @@
   </div>
 
   <script src="vendor/supabase.js"></script>
-  <script type="module" src="app.js?v=26"></script>
+  <script type="module" src="app.js?v=27"></script>
 </body>
 </html>

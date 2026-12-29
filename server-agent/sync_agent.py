@@ -1806,6 +1806,131 @@ def collect_live_trains() -> dict:
     }
 
 
+def process_server_commands_background():
+    """Execute admin panel server commands (power, map re-renders, RCON, whitelist, tunnels) & alert TG on builder restart requests."""
+    try:
+        res = agent_call({"action": "list_server_commands"})
+        cmds = res.get("data") or []
+    except Exception as e:
+        print(f"[CMD] poll err: {e}", flush=True)
+        return
+
+    admin_cid = TG_ADMIN_CHAT_IDS[0] if TG_ADMIN_CHAT_IDS else None
+
+    for row in cmds:
+        cid = row.get("id")
+        act = row.get("action")
+        status = row.get("status")
+        payload = row.get("payload") or {}
+        actor = row.get("actor_email") or "admin"
+
+        # Builder restart request -> notify admins in Telegram once, wait for admin approval
+        if status == "approval_needed" and act == "request_restart":
+            if not row.get("notified_tg"):
+                reason = str(payload.get("reason") or "Без причины")
+                send_admin_log(
+                    f"🔄 <b>Запрос строителя на перезапуск сервера!</b>\n"
+                    f"От: <code>{esc_html(actor)}</code>\n"
+                    f"Причина: <i>{esc_html(reason)}</i>\n"
+                    f"Одобрить можно в Админ-панели сайта → вкладка «Сервер»."
+                )
+                try:
+                    agent_call({"action": "update_server_command", "id": cid, "patch": {"notified_tg": True}})
+                except Exception:
+                    pass
+            continue
+
+        if status != "pending":
+            continue
+
+        # Mark as running immediately
+        try:
+            agent_call({"action": "update_server_command", "id": cid, "patch": {"status": "running"}})
+        except Exception:
+            continue
+
+        result_text = ""
+        final_status = "done"
+        try:
+            if act == "server_start":
+                threading.Thread(target=_do_start_server, args=(admin_cid, f"{actor} (сайт)"), daemon=True).start()
+                result_text = "Запуск сервера инициирован (~15–30 сек)."
+            elif act == "server_stop":
+                threading.Thread(target=_do_stop_or_restart_server, args=(admin_cid, f"{actor} (сайт)", False), daemon=True).start()
+                result_text = "Остановка сервера инициирована (сохранение мира и выключение)."
+            elif act in ("server_restart", "request_restart"):
+                threading.Thread(target=_do_stop_or_restart_server, args=(admin_cid, f"{actor} (сайт)", True), daemon=True).start()
+                result_text = "Перезапуск сервера инициирован (~25–40 сек)."
+            elif act == "tunnels_restart":
+                which = str(payload.get("which") or "all")
+                result_text = re.sub(r"<[^>]+>", "", restart_tunnels(which))
+            elif act == "say":
+                msg = str(payload.get("message") or "").strip()
+                if not msg:
+                    raise ValueError("Пустое сообщение")
+                resp = run_rcon(f'tellraw @a {{"text":"[Metro Mine] {msg.replace(chr(34), chr(39))}","color":"gold"}}')
+                result_text = f"Объявление отправлено в чат игры. ({resp or 'OK'})"
+            elif act == "rcon":
+                cmd = str(payload.get("command") or "").strip().lstrip("/")
+                if not cmd:
+                    raise ValueError("Пустая команда")
+                resp = run_rcon(cmd)
+                result_text = resp or "Команда выполнена (пустой ответ)."
+            elif act == "wl_add":
+                nick = str(payload.get("nick") or "").strip()
+                result_text = run_rcon(f"whitelist add {nick}") or f"whitelist add {nick}: OK"
+            elif act == "wl_remove":
+                nick = str(payload.get("nick") or "").strip()
+                result_text = run_rcon(f"whitelist remove {nick}") or f"whitelist remove {nick}: OK"
+            elif act == "wl_list":
+                result_text = run_rcon("whitelist list") or "Список пуст"
+            elif act == "render_squaremap":
+                r1 = run_rcon("save-all flush")
+                r2 = run_rcon("squaremap reload")
+                r3 = run_rcon("squaremap fullrender minecraft:overworld")
+                result_text = f"2D-карта (Squaremap) отправлена на перерисовку.\n{r2}\n{r3}".strip()
+            elif act == "render_bluemap":
+                r1 = run_rcon("save-all flush")
+                r2 = run_rcon("bluemap reload")
+                r3 = run_rcon("bluemap update world")
+                result_text = f"3D-изометрия (BlueMap) отправлена на обновление.\n{r2}\n{r3}".strip()
+            elif act == "sync_chunks":
+                chunks = scan_world_chunks(WORLD_DIR) if WORLD_DIR else None
+                if chunks:
+                    upsert_state("world_chunks", chunks)
+                    result_text = f"Карта «Чанки и рельсы» обновлена ({chunks['chunks_count']} чанков)."
+                else:
+                    result_text = "Папка мира не найдена."
+            elif act == "render_all_maps":
+                run_rcon("save-all flush")
+                r_sq = run_rcon("squaremap reload")
+                r_sq2 = run_rcon("squaremap fullrender minecraft:overworld")
+                r_bm = run_rcon("bluemap reload")
+                r_bm2 = run_rcon("bluemap update world")
+                chunks = scan_world_chunks(WORLD_DIR) if WORLD_DIR else None
+                ch_txt = ""
+                if chunks:
+                    upsert_state("world_chunks", chunks)
+                    ch_txt = f"\nЧанки обновлены: {chunks['chunks_count']}."
+                result_text = f"Запущено полное обновление всех карт (2D + 3D + чанки).\nSquaremap: {r_sq2 or r_sq}\nBlueMap: {r_bm2 or r_bm}{ch_txt}"
+            else:
+                final_status = "error"
+                result_text = f"Неизвестное действие: {act}"
+        except Exception as e:
+            final_status = "error"
+            result_text = f"Ошибка: {e}"
+
+        try:
+            agent_call({
+                "action": "update_server_command",
+                "id": cid,
+                "patch": {"status": final_status, "result_text": result_text, "completed": True},
+            })
+            print(f"[CMD] {act} by {actor} -> {final_status}", flush=True)
+        except Exception as e:
+            print(f"[CMD] update err: {e}", flush=True)
+
+
 def check_pending_links_in_log():
     """Actively query pending link codes from Supabase and verify against recent Minecraft server chat log."""
     log_path = Path(SERVER_DIR) / "logs" / "latest.log"
@@ -1993,6 +2118,7 @@ def main():
             sync_whitelist_background()
             sync_player_rewards_background()
             check_pending_links_in_log()
+            process_server_commands_background()
         except Exception as e:
             print(f"[ERR] {e}", flush=True)
 

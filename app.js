@@ -1185,6 +1185,7 @@ async function refreshAdminSession() {
 
     if (isBuilder) {
       switchAdminTab('builds');
+      loadBuilderRestartHistory();
       return;
     }
 
@@ -1212,7 +1213,8 @@ async function refreshAdminSession() {
     await Promise.all([
       loadAdminRequests(),
       loadAdminSupportTickets(),
-      loadBuildPlans()
+      loadBuildPlans(),
+      loadServerCommands()
     ]);
   } else {
     currentUserRole = '';
@@ -4296,6 +4298,252 @@ function initCommunityGalleryUI() {
   });
 }
 
+/* ============================================================================
+   ADMIN SERVER CONTROL PANEL & BUILDER RESTART REQUESTS
+   ============================================================================ */
+const SRV_ACTION_LABELS = {
+  server_start: '▶ Запуск сервера',
+  server_stop: '⏹ Остановка сервера',
+  server_restart: '🔄 Перезапуск сервера',
+  say: '📣 Объявление в чат',
+  rcon: '💻 Команда RCON',
+  wl_add: '➕ Вайтлист: добавить',
+  wl_remove: '➖ Вайтлист: убрать',
+  wl_list: '📋 Вайтлист: список',
+  tunnels_restart: '🔗 Перезапуск туннелей',
+  render_squaremap: '🗺 Перерисовка 2D-карты',
+  render_bluemap: '🧊 Перерисовка 3D-изометрии',
+  sync_chunks: '🧱 Обновление чанков',
+  render_all_maps: '✨ Полное обновление всех карт',
+  request_restart: '🔄 Запрос строителя на перезапуск'
+};
+
+const SRV_STATUS_LABELS = {
+  pending: { text: 'В очереди', cls: 'pending' },
+  approval_needed: { text: 'Ждёт админа', cls: 'pending' },
+  running: { text: 'Выполняется…', cls: 'pending' },
+  done: { text: 'Готово', cls: 'approved' },
+  error: { text: 'Ошибка', cls: 'rejected' },
+  rejected: { text: 'Отклонено', cls: 'rejected' }
+};
+
+async function queueAdminServerCommand(action, payload = {}) {
+  const stEl = $('srv-action-status');
+  if (stEl) {
+    stEl.className = 'form-feedback';
+    stEl.textContent = `Отправляем: ${SRV_ACTION_LABELS[action] || action}…`;
+    stEl.classList.remove('hidden');
+  }
+  const { error } = await supabase.from('server_commands').insert({
+    created_by: currentUserId,
+    actor_email: currentUserEmail || 'admin',
+    actor_role: 'admin',
+    action,
+    payload,
+    status: 'pending'
+  });
+  if (error) {
+    if (stEl) {
+      stEl.className = 'form-feedback err';
+      stEl.textContent = `Ошибка: ${error.message}`;
+    }
+    return false;
+  }
+  if (stEl) {
+    stEl.className = 'form-feedback ok';
+    stEl.textContent = `Команда «${SRV_ACTION_LABELS[action] || action}» отправлена агенту (~3–5 сек).`;
+  }
+  await loadServerCommands();
+  return true;
+}
+
+async function loadServerCommands() {
+  if (currentUserRole !== 'admin') return;
+  const { data } = await supabase
+    .from('server_commands')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(25);
+  const rows = data || [];
+
+  // Pending builder restart requests
+  const approvals = rows.filter(r => r.status === 'approval_needed');
+  const badge = $('admin-tab-server-count');
+  if (badge) {
+    badge.textContent = String(approvals.length);
+    badge.classList.toggle('hidden', approvals.length === 0);
+    badge.classList.toggle('alert', approvals.length > 0);
+  }
+
+  const appBox = $('srv-restart-requests-box');
+  const appList = $('srv-restart-requests-list');
+  if (appBox && appList) {
+    appBox.classList.toggle('hidden', approvals.length === 0);
+    appList.innerHTML = '';
+    for (const r of approvals) {
+      const div = document.createElement('div');
+      div.className = 'srv-approval-row';
+      const reason = r.payload?.reason || 'Причина не указана';
+      div.innerHTML = `
+        <div>
+          <strong>${escapeHtml(r.actor_email)}</strong> · <span style="color:var(--text-muted);font-size:12px">${escapeHtml(formatDateTimeRu(r.created_at))}</span>
+          <div style="font-size:13.5px;margin-top:3px">Причина: ${escapeHtml(reason)}</div>
+        </div>
+        <div class="admin-bar-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-act="approve">✅ Одобрить и перезапустить</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-act="reject">❌ Отклонить</button>
+        </div>
+      `;
+      div.querySelector('[data-act="approve"]').addEventListener('click', async () => {
+        await supabase.from('server_commands').update({ status: 'pending' }).eq('id', r.id);
+        await loadServerCommands();
+      });
+      div.querySelector('[data-act="reject"]').addEventListener('click', async () => {
+        await supabase.from('server_commands').update({
+          status: 'rejected',
+          result_text: `Отклонено администратором (${currentUserEmail})`,
+          completed_at: new Date().toISOString()
+        }).eq('id', r.id);
+        await loadServerCommands();
+      });
+      appList.appendChild(div);
+    }
+  }
+
+  const logEl = $('srv-cmd-log');
+  if (!logEl) return;
+  if (!rows.length) {
+    logEl.innerHTML = '<div style="color:var(--text-muted);font-size:13px">Команд пока нет.</div>';
+    return;
+  }
+  logEl.innerHTML = rows.map(r => {
+    const st = SRV_STATUS_LABELS[r.status] || { text: r.status, cls: 'pending' };
+    const extra = r.payload?.command || r.payload?.message || r.payload?.nick || r.payload?.reason || '';
+    return `
+      <div class="srv-log-row">
+        <div class="srv-log-top">
+          <span><strong>${escapeHtml(SRV_ACTION_LABELS[r.action] || r.action)}</strong>${extra ? ` · <code>${escapeHtml(extra)}</code>` : ''}</span>
+          <span class="badge-status badge-${st.cls}">${escapeHtml(st.text)}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-muted)">${escapeHtml(r.actor_email)} · ${escapeHtml(formatDateTimeRu(r.created_at))}</div>
+        ${r.result_text ? `<div class="srv-log-res">${escapeHtml(r.result_text)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+async function loadBuilderRestartHistory() {
+  const box = $('builder-restart-history');
+  if (!box || !currentUserId) return;
+  const { data } = await supabase
+    .from('server_commands')
+    .select('*')
+    .eq('created_by', currentUserId)
+    .eq('action', 'request_restart')
+    .order('created_at', { ascending: false })
+    .limit(5);
+  const rows = data || [];
+  if (!rows.length) { box.innerHTML = ''; return; }
+  box.innerHTML = rows.map(r => {
+    const st = SRV_STATUS_LABELS[r.status] || { text: r.status, cls: 'pending' };
+    return `
+      <div class="srv-log-row">
+        <div class="srv-log-top">
+          <span>${escapeHtml(r.payload?.reason || 'Перезапуск сервера')}</span>
+          <span class="badge-status badge-${st.cls}">${escapeHtml(st.text)}</span>
+        </div>
+        ${r.result_text ? `<div class="srv-log-res">${escapeHtml(r.result_text)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function initServerControlUI() {
+  document.querySelectorAll('[data-srv-cmd]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const cmd = btn.dataset.srvCmd;
+      const msg = btn.dataset.confirm;
+      if (msg && !confirm(msg)) return;
+      await queueAdminServerCommand(cmd, {});
+    });
+  });
+
+  $('srv-say-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = $('srv-say-input');
+    const message = sanitizeText(inp.value, 300);
+    if (!message) return;
+    if (await queueAdminServerCommand('say', { message })) inp.value = '';
+  });
+
+  $('srv-rcon-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const inp = $('srv-rcon-input');
+    const command = sanitizeText(inp.value, 300);
+    if (!command) return;
+    if (await queueAdminServerCommand('rcon', { command })) inp.value = '';
+  });
+
+  $('srv-wl-add-btn')?.addEventListener('click', async () => {
+    const nick = sanitizeText($('srv-wl-nick')?.value, 32);
+    if (!/^[A-Za-z0-9_]{3,32}$/.test(nick)) return alert('Введи корректный ник Minecraft (3–32 символа).');
+    if (await queueAdminServerCommand('wl_add', { nick })) $('srv-wl-nick').value = '';
+  });
+
+  $('srv-wl-rm-btn')?.addEventListener('click', async () => {
+    const nick = sanitizeText($('srv-wl-nick')?.value, 32);
+    if (!/^[A-Za-z0-9_]{3,32}$/.test(nick)) return alert('Введи корректный ник Minecraft.');
+    if (await queueAdminServerCommand('wl_remove', { nick })) $('srv-wl-nick').value = '';
+  });
+
+  $('srv-wl-list-btn')?.addEventListener('click', () => queueAdminServerCommand('wl_list', {}));
+  $('srv-log-refresh-btn')?.addEventListener('click', () => loadServerCommands());
+
+  // Builder: request server restart with reason
+  $('builder-req-restart-btn')?.addEventListener('click', () => {
+    const f = $('builder-restart-form');
+    f?.classList.toggle('hidden');
+    if (!f?.classList.contains('hidden')) loadBuilderRestartHistory();
+  });
+  $('builder-restart-close')?.addEventListener('click', () => {
+    $('builder-restart-form')?.classList.add('hidden');
+  });
+  $('builder-restart-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const reason = sanitizeText($('builder-restart-reason')?.value, 240);
+    const msgEl = $('builder-restart-msg');
+    if (!reason || !currentUserId) return;
+    const isAdmin = currentUserRole === 'admin';
+    const { error } = await supabase.from('server_commands').insert({
+      created_by: currentUserId,
+      actor_email: currentUserEmail || 'builder',
+      actor_role: isAdmin ? 'admin' : 'builder',
+      action: isAdmin ? 'server_restart' : 'request_restart',
+      payload: { reason },
+      status: isAdmin ? 'pending' : 'approval_needed'
+    });
+    if (error) {
+      msgEl.className = 'form-feedback err';
+      msgEl.textContent = `Ошибка: ${error.message}`;
+    } else {
+      msgEl.className = 'form-feedback ok';
+      msgEl.textContent = isAdmin
+        ? 'Команда перезапуска отправлена серверу!'
+        : 'Запрос отправлен администраторам (в Telegram и в пульт сайта)!';
+      $('builder-restart-reason').value = '';
+      await loadBuilderRestartHistory();
+    }
+    msgEl.classList.remove('hidden');
+  });
+
+  // Auto-refresh server command log every 4s while Admin Server tab is open
+  setInterval(() => {
+    if (currentUserRole === 'admin' && !$('admin-panel-server')?.classList.contains('hidden') && $('tab-admin')?.classList.contains('active')) {
+      loadServerCommands();
+    }
+  }, 4000);
+}
+
 function init() {
   initTheme();
   initTabs();
@@ -4303,6 +4551,7 @@ function init() {
   initNewsCommentsUI();
   initHistoryUI();
   initCommunityGalleryUI();
+  initServerControlUI();
   initProfileUI();
   initWhitelistForm();
   initAdminPanel();
