@@ -4228,3 +4228,371 @@ a { color: var(--accent); }
   flex-direction: column;
   gap: 6px;
 }
+
+/* ============================================================================
+   UNIVERSAL RESPONSIVE LAYOUT (Mobile 320–640px & Tablet 641–960px)
+   ============================================================================ */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* Tablet & smaller laptops (<= 960px) */
+@media (max-width: 960px) {
+  .topbar {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar-left {
+    width: auto;
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .topbar-right {
+    margin-left: auto;
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .home-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .home-hero-copy,
+  .home-hero-media,
+  .home-slideshow,
+  .home-page,
+  .news-featured-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .home-lines-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-news-workspace,
+  .admin-support-grid,
+  .builds-workspace,
+  .profile-map-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .admin-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .admin-tab {
+    flex-shrink: 0;
+  }
+
+  .chunks-toolbar,
+  .builds-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .chunks-stats,
+  .builds-toolbar-left {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Lift floating Support button above mobile bottom tab bar */
+  .support-widget-wrap {
+    right: 12px;
+    bottom: 74px;
+  }
+
+  .support-popup {
+    bottom: 128px;
+  }
+}
+
+/* Phones (<= 640px) */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .brand-title {
+    font-size: 16px;
+  }
+
+  .metro-m-img {
+    width: 30px;
+    height: 30px;
+  }
+
+  .status-pill {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  #status-text {
+    display: none;
+  }
+
+  .nav-tabs {
+    gap: 2px;
+  }
+
+  .nav-tab {
+    padding: 7px 9px;
+    font-size: 12.5px;
+    gap: 4px;
+  }
+
+  .nav-dropdown-menu {
+    min-width: 240px;
+    max-width: calc(100vw - 24px);
+  }
+
+  /* Home screen */
+  .home-page {
+    padding: 14px 12px 84px;
+    gap: 18px;
+  }
+
+  .home-hero {
+    padding: 16px;
+    gap: 16px;
+    border-radius: 16px;
+  }
+
+  .home-hero h1 {
+    font-size: 24px;
+  }
+
+  .home-hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .home-hero-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .home-ip-strip {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .home-ip-strip code {
+    font-size: 12.5px;
+    word-break: break-all;
+  }
+
+  .home-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .home-stat-card {
+    padding: 14px 12px;
+  }
+
+  .home-stat-val {
+    font-size: 22px;
+  }
+
+  .home-lines-strip {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .home-section-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .news-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .news-search-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .news-filters {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  /* Metro Map & World Map */
+  .mode-pills {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .mode-pills .era-btn {
+    flex: 1 1 calc(50% - 4px);
+    text-align: center;
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+
+  .era-switcher {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .trains-filter-bar {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    padding: 5px 6px;
+    gap: 4px;
+  }
+
+  .trains-hint-pill {
+    width: 100%;
+    font-size: 11px;
+    padding: 2px 4px 0;
+  }
+
+  .train-info-card {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-width: none;
+    bottom: 70px;
+    padding: 13px;
+  }
+
+  /* History & Profile */
+  .history-hero {
+    padding: 18px 16px;
+  }
+
+  .history-timeline {
+    padding-left: 20px;
+  }
+
+  .history-dot {
+    left: -19px;
+    width: 14px;
+    height: 14px;
+  }
+
+  .profile-header-card {
+    padding: 16px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-identity {
+    align-items: flex-start;
+  }
+
+  .profile-header-actions {
+    width: 100%;
+  }
+
+  .profile-code-cmd-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .profile-code-cmd-row code {
+    text-align: center;
+    font-size: 16px;
+  }
+
+  .profile-minimap-card,
+  .profile-info-card,
+  .profile-earn-section {
+    padding: 14px;
+  }
+
+  #profile-minimap-canvas {
+    height: 240px;
+  }
+
+  /* Forms & Admin */
+  .form-row-2,
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .form-row-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-page {
+    padding: 14px 10px 84px;
+  }
+
+  .admin-header-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .builds-map-wrap {
+    height: 340px;
+  }
+
+  /* Modals & Floating Support Widget */
+  .modal-box,
+  .news-reader-card,
+  .install-guide-card {
+    width: calc(100vw - 20px);
+    max-width: none;
+    max-height: 90dvh;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .support-widget-wrap {
+    right: 12px;
+    bottom: 74px;
+  }
+
+  .support-popup {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 128px;
+    width: auto;
+    max-width: none;
+    max-height: 70dvh;
+  }
+
+  /* Open Home dropdown UPWARD when bottom nav bar is active on mobile */
+  .nav-dropdown-menu {
+    top: auto;
+    bottom: calc(100% + 10px);
+  }
+
+  .support-fab {
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+}
