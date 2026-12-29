@@ -775,6 +775,7 @@ function switchAdminTab(tabName) {
     loadAdminSupportTickets();
   } else if (tabName === 'server') {
     loadServerCommands();
+    loadServerChatLog();
   } else if (tabName === 'history') {
     renderAdminHistory();
   }
@@ -4436,6 +4437,39 @@ async function loadServerCommands() {
   }).join('');
 }
 
+async function loadServerChatLog() {
+  const box = $('srv-chat-log');
+  const toggle = $('srv-chat-toggle');
+  if (!box || currentUserRole !== 'admin') return;
+  const enabled = toggle ? toggle.checked : true;
+  box.classList.toggle('hidden', !enabled);
+  if (!enabled) return;
+
+  const { data, error } = await supabase
+    .from('server_chat_log')
+    .select('*')
+    .order('seq', { ascending: true })
+    .limit(50);
+
+  if (error) {
+    box.innerHTML = `<div style="color:var(--text-muted);padding:8px">Ошибка загрузки чата: ${escapeHtml(error.message)}</div>`;
+    return;
+  }
+  const rows = data || [];
+  if (!rows.length) {
+    box.innerHTML = '<div style="color:var(--text-muted);padding:8px">Сообщений в чате сервера пока нет.</div>';
+    return;
+  }
+  box.innerHTML = rows.map(r => {
+    const cls = r.kind === 'join' ? 'join' : (r.kind === 'leave' ? 'leave' : '');
+    const prefix = r.kind === 'chat'
+      ? `<strong>&lt;${escapeHtml(r.author || '')}&gt;</strong> `
+      : (r.kind === 'join' ? `➕ <strong>${escapeHtml(r.author || '')}</strong> ` : `➖ <strong>${escapeHtml(r.author || '')}</strong> `);
+    return `<div class="srv-chat-line ${cls}"><span class="ts">[${escapeHtml(r.ts)}]</span>${prefix}${escapeHtml(r.message)}</div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
 async function loadBuilderRestartHistory() {
   const box = $('builder-restart-history');
   if (!box || !currentUserId) return;
@@ -4503,6 +4537,18 @@ function initServerControlUI() {
   $('srv-wl-list-btn')?.addEventListener('click', () => queueAdminServerCommand('wl_list', {}));
   $('srv-log-refresh-btn')?.addEventListener('click', () => loadServerCommands());
 
+  // Toggleable live server chat log (preference persisted in localStorage)
+  const chatToggle = $('srv-chat-toggle');
+  if (chatToggle) {
+    const saved = localStorage.getItem('metro-mine-admin-show-chat');
+    chatToggle.checked = saved === null ? true : saved === '1';
+    chatToggle.addEventListener('change', () => {
+      localStorage.setItem('metro-mine-admin-show-chat', chatToggle.checked ? '1' : '0');
+      loadServerChatLog();
+    });
+  }
+  $('srv-chat-refresh-btn')?.addEventListener('click', () => loadServerChatLog());
+
   // Builder: request server restart with reason
   $('builder-req-restart-btn')?.addEventListener('click', () => {
     const f = $('builder-restart-form');
@@ -4540,10 +4586,11 @@ function initServerControlUI() {
     msgEl.classList.remove('hidden');
   });
 
-  // Auto-refresh server command log every 4s while Admin Server tab is open
+  // Auto-refresh server command & chat logs every 4s while Admin Server tab is open
   setInterval(() => {
     if (currentUserRole === 'admin' && !$('admin-panel-server')?.classList.contains('hidden') && $('tab-admin')?.classList.contains('active')) {
       loadServerCommands();
+      loadServerChatLog();
     }
   }, 4000);
 }

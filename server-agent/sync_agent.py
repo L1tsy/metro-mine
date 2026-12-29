@@ -1806,6 +1806,43 @@ def collect_live_trains() -> dict:
     }
 
 
+CHAT_LINE_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\] \[Server thread/INFO\]: (?:\[Not Secure\] )?<([A-Za-z0-9_]{2,32})> (.+)$")
+JOIN_TS_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\] \[Server thread/INFO\]: ([A-Za-z0-9_]{2,32}) joined the game")
+LEAVE_TS_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\] \[Server thread/INFO\]: ([A-Za-z0-9_]{2,32}) left the game")
+_last_chat_sig = ""
+
+
+def sync_chat_log_background():
+    """Parse recent player chat / join / leave lines from latest.log and push to admin-only server_chat_log."""
+    global _last_chat_sig
+    log_path = Path(SERVER_DIR) / "logs" / "latest.log"
+    if not log_path.exists():
+        return
+    try:
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-800:]
+        entries = []
+        for line in lines:
+            m = CHAT_LINE_RE.match(line)
+            if m:
+                entries.append({"ts": m.group(1), "kind": "chat", "author": m.group(2), "message": m.group(3).strip()})
+                continue
+            mj = JOIN_TS_RE.match(line)
+            if mj:
+                entries.append({"ts": mj.group(1), "kind": "join", "author": mj.group(2), "message": "зашёл на сервер"})
+                continue
+            ml = LEAVE_TS_RE.match(line)
+            if ml:
+                entries.append({"ts": ml.group(1), "kind": "leave", "author": ml.group(2), "message": "вышел с сервера"})
+        entries = entries[-50:]
+        sig = json.dumps(entries, ensure_ascii=False)
+        if sig == _last_chat_sig:
+            return
+        agent_call({"action": "sync_chat_log", "entries": entries})
+        _last_chat_sig = sig
+    except Exception as e:
+        print(f"[CHATLOG] sync err: {e}", flush=True)
+
+
 def process_server_commands_background():
     """Execute admin panel server commands (power, map re-renders, RCON, whitelist, tunnels) & alert TG on builder restart requests."""
     try:
@@ -2119,6 +2156,7 @@ def main():
             sync_player_rewards_background()
             check_pending_links_in_log()
             process_server_commands_background()
+            sync_chat_log_background()
         except Exception as e:
             print(f"[ERR] {e}", flush=True)
 

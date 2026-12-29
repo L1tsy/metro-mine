@@ -4994,3 +4994,22 @@ body {
     overflow-x: visible;
   }
 }
+
+/* Admin Live Minecraft Chat Log */
+.srv-chat-box {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  gap: 4px;
+}
+
+.srv-chat-line {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.srv-chat-line .ts { color: var(--text-muted); margin-right: 6px; }
+.srv-chat-line.join { color: #199F49; }
+.srv-chat-line.leave { color: #E42313; }

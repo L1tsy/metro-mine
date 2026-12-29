@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="preload" href="fonts/Onest.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=27" />
+  <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body>
   <a class="skip" href="#content">Перейти к содержимому</a>
@@ -1324,6 +1324,21 @@
               </div>
             </div>
 
+            <!-- Live Server Chat Log (toggleable by admin) -->
+            <div class="admin-subcard" style="margin-top:16px">
+              <div class="news-editor-head">
+                <h3 class="admin-subcard-title">Журнал чата сервера <span>LIVE из игры</span></h3>
+                <div class="admin-bar-actions">
+                  <label class="toggle-check">
+                    <input type="checkbox" id="srv-chat-toggle" checked />
+                    <span>Показывать чат</span>
+                  </label>
+                  <button type="button" class="btn btn-sm btn-ghost" id="srv-chat-refresh-btn">Обновить</button>
+                </div>
+              </div>
+              <div id="srv-chat-log" class="srv-cmd-log srv-chat-box" aria-live="polite"></div>
+            </div>
+
             <!-- Live Command Execution Log -->
             <div class="admin-subcard" style="margin-top:16px">
               <div class="news-editor-head">
@@ -1657,6 +1672,6 @@
   </div>
 
   <script src="vendor/supabase.js"></script>
-  <script type="module" src="app.js?v=28"></script>
+  <script type="module" src="app.js?v=29"></script>
 </body>
 </html>
