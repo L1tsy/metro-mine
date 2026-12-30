@@ -1416,14 +1416,7 @@ def telegram_bot_loop():
                             "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
                         })
                         if new_status == "approved":
-                            if st["online"] and (now - last_mtr_map_sync >= 60):
-                try:
-                    sync_mtr_map_from_live()
-                    last_mtr_map_sync = now
-                except Exception as e:
-                    print(f"[MTR_MAP] sync err: {e}", flush=True)
-
-            sync_whitelist_background()
+                            sync_whitelist_background()
                     elif len(parts) == 2 and parts[0] == "srv":
                         act = parts[1]
                         if act == "start":
