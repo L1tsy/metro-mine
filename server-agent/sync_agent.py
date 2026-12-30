@@ -19,6 +19,7 @@ Admin features (Litsy + Xander):
 import base64
 from datetime import datetime, timezone
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -29,6 +30,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -249,7 +251,14 @@ def ping_minecraft(host: str, port: int) -> dict:
 
 
 # ---------------- Minecraft RCON Client ----------------
-def run_rcon(command: str) -> str:
+def _mc_offline_uuid(nick: str) -> str:
+    raw = bytearray(hashlib.md5(("OfflinePlayer:" + nick).encode("utf-8")).digest())
+    raw[6] = (raw[6] & 0x0F) | 0x30  # version 3
+    raw[8] = (raw[8] & 0x3F) | 0x80  # IETF variant
+    return str(uuid.UUID(bytes=bytes(raw)))
+
+
+def _run_rcon_raw(command: str) -> str:
     if not RCON_PASSWORD:
         return "RCON не настроен"
     with socket.create_connection((MC_HOST, RCON_PORT), timeout=4) as s:
@@ -278,6 +287,46 @@ def run_rcon(command: str) -> str:
         send_pkt(2, 2, command)
         _, _, resp = recv_pkt()
         return resp.strip()
+
+
+def run_rcon(command: str) -> str:
+    """Execute RCON command, with case-sensitive offline-UUID handling for `whitelist add/remove`."""
+    cmd_clean = command.strip().lstrip("/")
+    m_add = re.match(r"^whitelist\s+add\s+([A-Za-z0-9_]{2,32})$", cmd_clean, flags=re.IGNORECASE)
+    if m_add and SERVER_DIR:
+        nick = m_add.group(1)
+        wl_path = Path(SERVER_DIR) / "whitelist.json"
+        exact_uuid = _mc_offline_uuid(nick)
+        try:
+            wl = json.loads(wl_path.read_text(encoding="utf-8")) if wl_path.exists() else []
+            if not isinstance(wl, list):
+                wl = []
+            wl = [e for e in wl if str(e.get("name", "")).lower() != nick.lower()]
+            wl.append({"uuid": exact_uuid, "name": nick})
+            wl_path.write_text(json.dumps(wl, ensure_ascii=False, indent=2), encoding="utf-8")
+            rel = _run_rcon_raw("whitelist reload") if RCON_PASSWORD else "saved"
+            return f"Added {nick} to the whitelist (offline UUID: {exact_uuid}; {rel})"
+        except Exception as e:
+            print(f"[WL] offline add fallback to RCON for {nick}: {e}", flush=True)
+
+    m_rem = re.match(r"^whitelist\s+remove\s+([A-Za-z0-9_]{2,32})$", cmd_clean, flags=re.IGNORECASE)
+    if m_rem and SERVER_DIR:
+        nick = m_rem.group(1)
+        wl_path = Path(SERVER_DIR) / "whitelist.json"
+        try:
+            if wl_path.exists():
+                wl = json.loads(wl_path.read_text(encoding="utf-8"))
+                before = len(wl)
+                wl = [e for e in wl if str(e.get("name", "")).lower() != nick.lower()]
+                if len(wl) != before:
+                    wl_path.write_text(json.dumps(wl, ensure_ascii=False, indent=2), encoding="utf-8")
+                    rel = _run_rcon_raw("whitelist reload") if RCON_PASSWORD else "saved"
+                    return f"Removed {nick} from the whitelist ({rel})"
+                return f"{nick} is not in the whitelist"
+        except Exception as e:
+            print(f"[WL] offline remove fallback to RCON for {nick}: {e}", flush=True)
+
+    return _run_rcon_raw(command)
 
 
 # ---------------- World Region (.mca) Compact Chunk Scanner ----------------
