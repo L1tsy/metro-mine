@@ -5119,10 +5119,11 @@ html.ny-mode .ny-garland {
   display: none;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 560;
+  white-space: nowrap;
   color: #0284c7;
   background: rgba(56, 189, 248, 0.13);
   border: 1px solid rgba(56, 189, 248, 0.3);
