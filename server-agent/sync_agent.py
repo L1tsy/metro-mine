@@ -1416,7 +1416,14 @@ def telegram_bot_loop():
                             "reply_markup": {"inline_keyboard": [[{"text": label, "callback_data": "noop"}]]},
                         })
                         if new_status == "approved":
-                            sync_whitelist_background()
+                            if st["online"] and (now - last_mtr_map_sync >= 60):
+                try:
+                    sync_mtr_map_from_live()
+                    last_mtr_map_sync = now
+                except Exception as e:
+                    print(f"[MTR_MAP] sync err: {e}", flush=True)
+
+            sync_whitelist_background()
                     elif len(parts) == 2 and parts[0] == "srv":
                         act = parts[1]
                         if act == "start":
@@ -2070,6 +2077,130 @@ def sync_whitelist_background():
             print(f"[WL] pending check err: {e}", flush=True)
 
 
+_last_mtr_map_sig = ""
+
+
+def sync_mtr_map_from_live():
+    """Auto-sync stations and routes from live MTR 4 API (port 8888) into mtr_data.json & Supabase mtr_map."""
+    global _last_mtr_map_sig
+    base = f"http://{MC_HOST}:{MTR_MAP_PORT}"
+    sr_raw = urllib.request.urlopen(f"{base}/mtr/api/map/stations-and-routes?dimension=0", timeout=5).read().decode("utf-8")
+    sr = json.loads(sr_raw).get("data", {})
+    raw_stations = sr.get("stations") or []
+    raw_routes = sr.get("routes") or []
+    if not raw_stations or not raw_routes:
+        return
+
+    st_by_id = {str(s["id"]).upper(): s for s in raw_stations}
+    skip_words = ("оборот", "депо", "выезд", "об.")
+
+    # Known canonical line metadata (any new line is added automatically!)
+    known_lines = [
+        (("красная",),        "1",  "Красная линия",   "#E42313", 120),
+        (("зелёная", "зеленая"), "2", "Зелёная линия", "#199F49", 120),
+        (("синяя",),          "3",  "Синяя линия",     "#0078BF", 120),
+        (("оранжевая",),      "4",  "Оранжевая линия", "#FF8700", 135),
+        (("№1 тм", "трамвай"),"Т1", "Трамвай №1",      "#F5B800", 67),
+    ]
+
+    picked_routes = {}  # line_key -> (priority, route_dict, meta)
+    next_auto_num = 5
+    for r in raw_routes:
+        rname = (r.get("name") or "").strip()
+        low = rname.lower()
+        if any(w in low for w in skip_words):
+            continue
+        r_stops = r.get("stations") or []
+        if len(r_stops) < 2:
+            continue
+
+        matched_meta = None
+        for keys, num, label, col, iv in known_lines:
+            if any(k in low for k in keys):
+                matched_meta = (num, label, col, iv)
+                break
+        if not matched_meta:
+            clean_name = re.sub(r"\s*путь\s*\d+\s*$", "", rname, flags=re.IGNORECASE).strip() or rname
+            c_int = int(r.get("color") or 0x64748B)
+            c_hex = f"#{c_int:06X}"
+            matched_meta = (clean_name.lower(), clean_name, c_hex, 120)
+
+        lkey = matched_meta[0]
+        # Prefer "Путь 1" (or longest route) as canonical direction
+        prio = (1 if "путь 1" in low else 0, len(r_stops))
+        if lkey not in picked_routes or prio > picked_routes[lkey][0]:
+            picked_routes[lkey] = (prio, r, matched_meta)
+
+    if not picked_routes:
+        return
+
+    # Build clean stations & routes list
+    order_keys = ["1", "2", "3", "4", "Т1"]
+    sorted_keys = [k for k in order_keys if k in picked_routes] + [k for k in picked_routes if k not in order_keys]
+
+    out_stations = {}
+    out_routes = []
+    for k in sorted_keys:
+        _, r, meta = picked_routes[k]
+        num, label, col, iv = meta
+        if num not in order_keys:
+            num = str(next_auto_num)
+            next_auto_num += 1
+        sids = []
+        for stop in r.get("stations") or []:
+            raw_sid = stop.get("id", "") if isinstance(stop, dict) else str(stop)
+            sid = str(raw_sid).split("_")[0].upper()
+            st_meta = st_by_id.get(sid, {})
+            sname = (st_meta.get("name") or (stop.get("name") if isinstance(stop, dict) else "") or "").strip()
+            if not sname or sname.lower().startswith("об."):
+                continue
+            sx = float(stop.get("x", 0)) if isinstance(stop, dict) else 0.0
+            sz = float(stop.get("z", 0)) if isinstance(stop, dict) else 0.0
+            if sid not in out_stations:
+                out_stations[sid] = {"id": sid, "name": sname, "x": sx, "z": sz, "color": col}
+            if sid not in sids:
+                sids.append(sid)
+        if len(sids) >= 2:
+            out_routes.append({
+                "id": str(r.get("id", num)),
+                "number": num,
+                "name": label,
+                "color": col,
+                "circular": False,
+                "stationIds": sids,
+                "intervalSec": iv,
+            })
+
+    stations_list = list(out_stations.values())
+    sig = json.dumps({"s": stations_list, "r": out_routes}, ensure_ascii=False, sort_keys=True)
+    if sig == _last_mtr_map_sig:
+        return
+
+    # Preserve rails/railCurves from local mtr_data.json
+    mtr_file = Path(__file__).resolve().parent.parent / "mtr_data.json"
+    base_data = {}
+    if mtr_file.exists():
+        try:
+            base_data = json.loads(mtr_file.read_text(encoding="utf-8"))
+        except Exception:
+            base_data = {}
+
+    merged = {
+        "isDemo": False,
+        "stations": stations_list,
+        "routes": out_routes,
+        "rails": base_data.get("rails", []),
+        "railCurves": base_data.get("railCurves", []),
+    }
+    try:
+        mtr_file.write_text(json.dumps(merged, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    except Exception:
+        pass
+    upsert_state("mtr_map", merged)
+    _last_mtr_map_sig = sig
+    print(f"[MTR_MAP] auto-synced {len(stations_list)} stations & {len(out_routes)} lines to Supabase!", flush=True)
+
+
 def _live_trains_sync_loop():
     """Dedicated fast 5-second loop syncing real MTR 4 trains from localhost:8888 to Supabase."""
     while True:
@@ -2092,6 +2223,7 @@ def main():
 
     last_chunks_sync = 0
     last_players_sync = 0
+    last_mtr_map_sync = 0
     last_trains_sync = 0
     last_status_push = 0
     prev_online = None
@@ -2151,6 +2283,13 @@ def main():
                         print(f"[PLAYERS] synced {len(players)} player profiles", flush=True)
                 except Exception as e:
                     print(f"[PLAYERS] sync err: {e}", flush=True)
+
+            if st["online"] and (now - last_mtr_map_sync >= 60):
+                try:
+                    sync_mtr_map_from_live()
+                    last_mtr_map_sync = now
+                except Exception as e:
+                    print(f"[MTR_MAP] sync err: {e}", flush=True)
 
             sync_whitelist_background()
             sync_player_rewards_background()

@@ -1,5 +1,5 @@
 const { createClient } = window.supabase;
-import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=12';
+import { MetroMapRenderer, DEMO_METRO_DATA } from './metro-renderer.js?v=13';
 import { ChunksMapRenderer } from './chunks-map.js?v=5';
 import { BuilderMapRenderer, BUILD_KINDS, BUILD_STATUSES } from './builder-map.js?v=2';
 import { LiveTrainsMapRenderer } from './live-trains-map.js?v=6';

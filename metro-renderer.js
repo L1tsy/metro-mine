@@ -378,6 +378,55 @@ export class MetroMapRenderer {
       }
     });
 
+    // Auto-place any brand-new station (not yet in preset) cleanly along its route!
+    const hasPreset = (st) => !!preset[normName(st.name)];
+    for (const r of routes) {
+      const sids = r.stationIds || [];
+      for (let i = 0; i < sids.length; i++) {
+        const st = this.stationMap.get(sids[i]);
+        if (!st || hasPreset(st)) continue;
+        // Find nearest preset station before and after on this route
+        let prevIdx = -1, nextIdx = -1;
+        for (let j = i - 1; j >= 0; j--) {
+          const cand = this.stationMap.get(sids[j]);
+          if (cand && hasPreset(cand)) { prevIdx = j; break; }
+        }
+        for (let j = i + 1; j < sids.length; j++) {
+          const cand = this.stationMap.get(sids[j]);
+          if (cand && hasPreset(cand)) { nextIdx = j; break; }
+        }
+        let nx = st.sx, ny = st.sy;
+        if (prevIdx !== -1 && nextIdx !== -1) {
+          const a = this.stationMap.get(sids[prevIdx]);
+          const b = this.stationMap.get(sids[nextIdx]);
+          const t = (i - prevIdx) / (nextIdx - prevIdx);
+          nx = Math.round(a.sx + (b.sx - a.sx) * t);
+          ny = Math.round(a.sy + (b.sy - a.sy) * t);
+        } else if (prevIdx !== -1 && prevIdx > 0) {
+          const a = this.stationMap.get(sids[prevIdx]);
+          const prev2 = this.stationMap.get(sids[prevIdx - 1]);
+          const dx = a.sx - prev2.sx, dy = a.sy - prev2.sy;
+          const len = Math.hypot(dx, dy) || 1;
+          const step = 95 * (i - prevIdx);
+          nx = Math.round(a.sx + (dx / len) * step);
+          ny = Math.round(a.sy + (dy / len) * step);
+        } else if (nextIdx !== -1 && nextIdx + 1 < sids.length) {
+          const b = this.stationMap.get(sids[nextIdx]);
+          const next2 = this.stationMap.get(sids[nextIdx + 1]);
+          const dx = b.sx - next2.sx, dy = b.sy - next2.sy;
+          const len = Math.hypot(dx, dy) || 1;
+          const step = 95 * (nextIdx - i);
+          nx = Math.round(b.sx + (dx / len) * step);
+          ny = Math.round(b.sy + (dy / len) * step);
+        }
+        const hubIdx = this.hubOfStation.get(st.id);
+        for (const m of (this.hubGroups[hubIdx] || [st])) {
+          m.sx = nx;
+          m.sy = ny;
+        }
+      }
+    }
+
     let bMinX = Infinity, bMaxX = -Infinity, bMinY = Infinity, bMaxY = -Infinity;
     for (const st of this.stationMap.values()) {
       if (st.sx < bMinX) bMinX = st.sx;
