@@ -58,6 +58,112 @@ function initTheme() {
     applyTheme(next);
     localStorage.setItem('metro-mine-theme', next);
   });
+  initNewYearMode();
+}
+
+/* ---------------- New Year Festive Vibe & Snowfall ---------------- */
+function initNewYearMode() {
+  const btn = $('ny-toggle');
+  const garland = $('ny-garland');
+  const canvas = $('ny-snow-canvas');
+  if (!btn || !canvas) return;
+
+  // Populate festive fairy-light garland bulbs once
+  if (garland && !garland.childElementCount) {
+    const colors = ['c-gold', 'c-red', 'c-ice', 'c-mint'];
+    const count = window.innerWidth <= 640 ? 16 : 30;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const b = document.createElement('span');
+      b.className = 'ny-bulb ' + colors[i % colors.length];
+      b.style.setProperty('--dur', (1.9 + (i % 5) * 0.35).toFixed(2) + 's');
+      b.style.setProperty('--delay', ((i * 0.23) % 2.1).toFixed(2) + 's');
+      frag.appendChild(b);
+    }
+    garland.appendChild(frag);
+  }
+
+  const ctx = canvas.getContext('2d');
+  let enabled = localStorage.getItem('metro-mine-ny') !== 'off';
+  let rafId = 0;
+  let flakes = [];
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  function resizeSnow() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(window.innerWidth * dpr);
+    canvas.height = Math.floor(window.innerHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function seedFlakes() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const count = w <= 640 ? 36 : 64;
+    flakes = Array.from({ length: count }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: 1.4 + Math.random() * 2.8,
+      vy: 0.45 + Math.random() * 0.95,
+      vx: -0.25 + Math.random() * 0.5,
+      phase: Math.random() * Math.PI * 2,
+      sway: 0.35 + Math.random() * 0.65,
+      alpha: 0.38 + Math.random() * 0.48
+    }));
+  }
+
+  function stepSnow() {
+    if (!enabled || document.hidden || reducedMotion) {
+      rafId = 0;
+      return;
+    }
+    const w = window.innerWidth, h = window.innerHeight;
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    ctx.clearRect(0, 0, w, h);
+    for (const f of flakes) {
+      f.phase += 0.015;
+      f.y += f.vy;
+      f.x += f.vx + Math.sin(f.phase) * f.sway * 0.45;
+      if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
+      if (f.x < -10) f.x = w + 10;
+      if (f.x > w + 10) f.x = -10;
+
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fillStyle = isDark
+        ? `rgba(226, 242, 255, ${f.alpha.toFixed(2)})`
+        : `rgba(125, 185, 232, ${(f.alpha * 0.85).toFixed(2)})`;
+      ctx.fill();
+    }
+    rafId = requestAnimationFrame(stepSnow);
+  }
+
+  function syncNYState() {
+    document.documentElement.classList.toggle('ny-mode', enabled);
+    btn.setAttribute('aria-pressed', String(enabled));
+    const label = enabled ? 'Выключить новогодний режим и снег' : 'Включить новогодний режим и снег';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    if (enabled && !reducedMotion) {
+      resizeSnow();
+      if (!flakes.length) seedFlakes();
+      if (!rafId) rafId = requestAnimationFrame(stepSnow);
+    } else {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  btn.addEventListener('click', () => {
+    enabled = !enabled;
+    localStorage.setItem('metro-mine-ny', enabled ? 'on' : 'off');
+    syncNYState();
+  });
+  window.addEventListener('resize', () => { if (enabled) resizeSnow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && enabled && !rafId && !reducedMotion) rafId = requestAnimationFrame(stepSnow);
+  });
+
+  syncNYState();
 }
 
 function applyTheme(theme) {

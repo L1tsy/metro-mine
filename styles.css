@@ -146,6 +146,7 @@ a { color: var(--accent); }
   align-items: center;
 }
 .topbar {
+  position: relative;
   flex: none;
   height: 68px;
   justify-content: space-between;
@@ -153,10 +154,10 @@ a { color: var(--accent); }
   border-bottom: 1px solid var(--border);
   z-index: 30;
 }
-.topbar-left { gap: clamp(32px, 5vw, 100px); height: 100%; }
+.topbar-left { gap: clamp(20px, 3.5vw, 84px); height: 100%; }
 .brand { gap: 10px; white-space: nowrap; }
 .brand-title { font-weight: 730; font-size: 23px; letter-spacing: -.055em; }
-.nav-tabs { gap: clamp(22px, 2.4vw, 44px); height: 100%; }
+.nav-tabs { gap: clamp(16px, 2vw, 38px); height: 100%; }
 .nav-tab {
   position: relative;
   height: 100%;
@@ -5013,3 +5014,124 @@ body {
 .srv-chat-line .ts { color: var(--text-muted); margin-right: 6px; }
 .srv-chat-line.join { color: #199F49; }
 .srv-chat-line.leave { color: #E42313; }
+
+/* ---------------- New Year Festive Mode (Toggleable) ---------------- */
+#ny-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 45;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+html.ny-mode #ny-snow-canvas {
+  opacity: 1;
+}
+
+.ny-toggle-btn {
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+html.ny-mode .ny-toggle-btn {
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.22);
+}
+
+.ny-garland {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -11px;
+  height: 14px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+  padding: 0 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+html.ny-mode .ny-garland {
+  display: flex;
+}
+
+.ny-garland::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.35) 10%, rgba(148, 163, 184, 0.35) 90%, transparent);
+}
+
+.ny-bulb {
+  position: relative;
+  width: 7px;
+  height: 10px;
+  border-radius: 50% 50% 55% 55%;
+  margin-top: 2px;
+  flex-shrink: 0;
+  opacity: 0.92;
+  animation: ny-twinkle var(--dur, 2.4s) ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+.ny-bulb::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 1.5px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: #475569;
+}
+
+.ny-bulb.c-gold { background: #fbbf24; box-shadow: 0 2px 10px rgba(251, 191, 36, 0.85); }
+.ny-bulb.c-red  { background: #f43f5e; box-shadow: 0 2px 10px rgba(244, 63, 94, 0.85); }
+.ny-bulb.c-ice  { background: #38bdf8; box-shadow: 0 2px 10px rgba(56, 189, 248, 0.85); }
+.ny-bulb.c-mint { background: #34d399; box-shadow: 0 2px 10px rgba(52, 211, 153, 0.85); }
+
+@keyframes ny-twinkle {
+  0%   { opacity: 0.45; transform: scale(0.92); }
+  100% { opacity: 1;    transform: scale(1.06); }
+}
+
+.home-ny-chip {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0284c7;
+  background: rgba(56, 189, 248, 0.13);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+html[data-theme="dark"] .home-ny-chip {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(125, 211, 252, 0.28);
+}
+
+html.ny-mode .home-ny-chip {
+  display: inline-flex;
+}
+
+html.ny-mode .home-hero {
+  position: relative;
+  border-color: rgba(56, 189, 248, 0.26);
+  box-shadow: 0 10px 34px rgba(14, 165, 233, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-bulb { animation: none; }
+}
