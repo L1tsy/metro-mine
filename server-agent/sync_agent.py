@@ -51,7 +51,7 @@ load_env(BASE_DIR / ".env")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://efiwcnouyiejzqvcbvop.supabase.co").rstrip("/")
 AGENT_SECRET = os.environ.get("AGENT_SECRET", "")
-PORTAL_URL = os.environ.get("PORTAL_URL", "https://l1tsy.github.io/metro-mine/")
+PORTAL_URL = os.environ.get("PORTAL_URL", "https://metromine.ru/")
 RADMIN_IP = os.environ.get("RADMIN_IP", "26.88.179.150:25565")
 MC_HOST = os.environ.get("MC_HOST", "127.0.0.1")
 MC_PORT = int(os.environ.get("MC_PORT", "25565"))
