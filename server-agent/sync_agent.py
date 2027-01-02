@@ -20,6 +20,7 @@ import base64
 from datetime import datetime, timezone
 import gzip
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 import re
@@ -58,6 +59,10 @@ MC_PORT = int(os.environ.get("MC_PORT", "25565"))
 SQUAREMAP_PORT = int(os.environ.get("SQUAREMAP_PORT", "8081"))
 BLUEMAP_PORT = int(os.environ.get("BLUEMAP_PORT", "8082"))
 MTR_MAP_PORT = int(os.environ.get("MTR_MAP_PORT", "8888"))
+PACK_HTTP_PORT = int(os.environ.get("PACK_HTTP_PORT", "8089"))
+PACK_PUBLIC_HOST = os.environ.get("PACK_PUBLIC_HOST", "127.0.0.1")
+PACK_BUILD_VERSION = os.environ.get("PACK_BUILD_VERSION", "2027.01.02")
+PACK_FILE = Path(os.environ.get("PACK_FILE", str(BASE_DIR.parent / "packs" / "MetroMine-Server-Pack.zip")))
 CLOUDFLARED_EXE = os.environ.get("CLOUDFLARED_EXE", r"D:\metro-mine-server\tools\cloudflared.exe")
 WORLD_DIR = os.environ.get("WORLD_DIR", r"D:\metro-mine-server\world")
 SERVER_DIR = os.environ.get("SERVER_DIR", r"D:\metro-mine-server")
@@ -186,6 +191,155 @@ def start_tunnels():
         ("MTR Live Trains", "mtr_map_url", MTR_MAP_PORT),
     ]:
         threading.Thread(target=_run_tunnel_loop, args=(name, key, port), daemon=True).start()
+
+
+# ---------------- Localhost Resourcepack & Build Version HTTP Server ----------------
+_pack_meta_cache = {"mtime": -1.0, "size": -1, "sha1": ""}
+_pack_meta_lock = threading.Lock()
+
+
+def get_pack_meta() -> dict:
+    """Return cached SHA-1, size, and URL metadata for MetroMine-Server-Pack.zip."""
+    p = PACK_FILE
+    if not p.exists():
+        return {
+            "available": False,
+            "build_version": PACK_BUILD_VERSION,
+            "pack_sha1": "",
+            "pack_size": 0,
+            "pack_url": f"http://{PACK_PUBLIC_HOST}:{PACK_HTTP_PORT}/MetroMine-Server-Pack.zip",
+            "portal_url": PORTAL_URL,
+        }
+    st = p.stat()
+    with _pack_meta_lock:
+        if _pack_meta_cache["mtime"] != st.st_mtime or _pack_meta_cache["size"] != st.st_size:
+            h = hashlib.sha1()
+            with p.open("rb") as f:
+                while True:
+                    chunk = f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    h.update(chunk)
+            _pack_meta_cache["mtime"] = st.st_mtime
+            _pack_meta_cache["size"] = st.st_size
+            _pack_meta_cache["sha1"] = h.hexdigest().lower()
+            _sync_server_properties_pack(_pack_meta_cache["sha1"])
+        sha1_hex = _pack_meta_cache["sha1"]
+    return {
+        "available": True,
+        "build_version": PACK_BUILD_VERSION,
+        "pack_sha1": sha1_hex,
+        "pack_size": st.st_size,
+        "updated_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+        "pack_url": f"http://{PACK_PUBLIC_HOST}:{PACK_HTTP_PORT}/MetroMine-Server-Pack.zip",
+        "portal_url": PORTAL_URL,
+    }
+
+
+def _sync_server_properties_pack(sha1_hex: str):
+    """Keep D:\\Metro-Mine-Server\\server.properties resource-pack URL and SHA-1 in sync."""
+    props_path = Path(SERVER_DIR) / "server.properties"
+    if not props_path.exists() or not sha1_hex:
+        return
+    try:
+        escaped_url = f"http\\://{PACK_PUBLIC_HOST}\\:{PACK_HTTP_PORT}/MetroMine-Server-Pack.zip"
+        prompt_text = "Metro Mine — фирменный ресурспак поездов и экранов (metromine.ru)"
+        lines = props_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        updates = {
+            "resource-pack": escaped_url,
+            "resource-pack-sha1": sha1_hex,
+            "resource-pack-prompt": prompt_text,
+        }
+        seen = set()
+        new_lines = []
+        changed = False
+        for ln in lines:
+            if "=" in ln and not ln.lstrip().startswith("#"):
+                k = ln.split("=", 1)[0].strip()
+                if k in updates:
+                    seen.add(k)
+                    want = f"{k}={updates[k]}"
+                    if ln != want:
+                        changed = True
+                    new_lines.append(want)
+                    continue
+            new_lines.append(ln)
+        for k, v in updates.items():
+            if k not in seen:
+                new_lines.append(f"{k}={v}")
+                changed = True
+        if changed:
+            props_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+            print(f"[PACK-HTTP] Synced server.properties resource-pack SHA-1 -> {sha1_hex[:12]}...", flush=True)
+    except Exception as e:
+        print(f"[PACK-HTTP] server.properties sync err: {e}", flush=True)
+
+
+class _PackHTTPHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass  # Keep console clean
+
+    def _send_pack(self, send_body: bool):
+        meta = get_pack_meta()
+        if not meta["available"]:
+            self.send_error(404, "MetroMine-Server-Pack.zip not found")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Length", str(meta["pack_size"]))
+        self.send_header("ETag", f'"{meta["pack_sha1"]}"')
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        if send_body:
+            try:
+                with PACK_FILE.open("rb") as f:
+                    while True:
+                        buf = f.read(262144)
+                        if not buf:
+                            break
+                        self.wfile.write(buf)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+
+    def do_HEAD(self):
+        if self.path.split("?", 1)[0] == "/MetroMine-Server-Pack.zip":
+            self._send_pack(send_body=False)
+        else:
+            self.send_error(404)
+
+    def do_GET(self):
+        clean_path = self.path.split("?", 1)[0]
+        if clean_path == "/MetroMine-Server-Pack.zip":
+            self._send_pack(send_body=True)
+        elif clean_path in ("/pack-meta.json", "/pack_version.json", "/"):
+            meta = get_pack_meta()
+            body = json.dumps(meta, ensure_ascii=False).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+        else:
+            self.send_error(404)
+
+
+def start_pack_http_server():
+    def _serve():
+        try:
+            meta = get_pack_meta()
+            srv = ThreadingHTTPServer(("0.0.0.0", PACK_HTTP_PORT), _PackHTTPHandler)
+            print(
+                f"[PACK-HTTP] Serving {PACK_FILE.name} on http://{PACK_PUBLIC_HOST}:{PACK_HTTP_PORT}/MetroMine-Server-Pack.zip "
+                f"(SHA-1: {meta['pack_sha1'][:12]}..., ver={PACK_BUILD_VERSION})",
+                flush=True,
+            )
+            srv.serve_forever()
+        except Exception as e:
+            print(f"[PACK-HTTP] Failed to bind port {PACK_HTTP_PORT}: {e}", flush=True)
+
+    threading.Thread(target=_serve, daemon=True).start()
 
 
 # ---------------- Minecraft SLP Ping ----------------
@@ -2257,7 +2411,8 @@ def _live_trains_sync_loop():
 
 def main():
     global last_status
-    print("Metro Mine Sync + Tunnels + Interactive Telegram Bot started.", flush=True)
+    print("Metro Mine Sync + Tunnels + Pack Server + Interactive Telegram Bot started.", flush=True)
+    start_pack_http_server()
     start_tunnels()
     threading.Thread(target=telegram_bot_loop, daemon=True).start()
     threading.Thread(target=server_log_watcher_loop, daemon=True).start()
